@@ -83,7 +83,7 @@ If you found this work useful, please consider citing it:
 ```bibtex
 @software{coset2026,
   author = {Blanco Valentin, Manuel},
-  title = {{COSET}: Declarative management of computational contexts on shared scientific systems},
+  title = {{COSET}: Declarative Management of Computational Contexts for Scientific Computing},
   year = {2026},
   publisher = {GitHub},
   url = {https://github.com/manuelblancovalentin/coset}
@@ -100,6 +100,7 @@ If you found this work useful, please consider citing it:
 - [Concepts: what a coset environment is](#concepts-what-a-coset-environment-is)
 - [Installation](#installation)
   - [Requirements](#requirements)
+  - [Installing from PyPI](#installing-from-pypi)
   - [Running the installer](#running-the-installer)
   - [Installer options](#installer-options)
   - [Upgrading and uninstalling](#upgrading-and-uninstalling)
@@ -209,13 +210,47 @@ Environments live in **registries**:
 - Linux, with Zsh 5.9+ or Bash 4.4+ (both can be used on the same machine).
 - [Lmod](https://lmod.readthedocs.io), initialized so that `module` is a shell
   function (`type module`). The installer can install it for you.
-- Python 3.11+, or Python 3.9+ with `tomli`. coset prefers `/usr/bin/python3`
-  so a project's Python can never replace coset's own runtime.
+- Python 3.11+, or Python 3.9+ with `tomli` (3.10+ for the PyPI package). coset
+  prefers `/usr/bin/python3` so a project's Python can never replace coset's own
+  runtime; installed with pipx or uv it runs isolated from the active environment.
 - Optional: micromamba, conda, or mamba, with its shell integration
   initialized, for projects that use a Python environment.
 - Optional: network access once, to install the interactive configuration
   menu (Textual, in a private virtual environment; on Debian and Ubuntu this
   needs the `python3-venv` package).
+
+### Installing from PyPI
+
+COSET is distributed on PyPI as `coset-cli`. The executable and the Python
+package are both named `coset`.
+
+```sh
+pipx install coset-cli
+coset init
+```
+
+`uv tool install coset-cli` and `python -m pip install coset-cli` (inside a
+virtual environment, for the Python API) work the same way. While only
+pre-releases exist, pin the exact version shown on the
+[PyPI page](https://pypi.org/project/coset-cli/): `pipx install "coset-cli==VERSION"`.
+The first PyPI release is not published yet; until then, use the installer
+below or a checkout.
+
+`coset init` adds a marked block to your Zsh or Bash startup file that loads the
+shell integration (activation has to change your current shell, which no
+program started from it can do). To review the lines it would add without
+editing anything, run `coset shell-init zsh` (or `bash`). A package installation
+leaves your `PATH` alone: the package manager already put `coset` on it.
+
+```sh
+pipx upgrade coset-cli          # uv tool upgrade coset-cli
+pipx uninstall coset-cli        # uv tool uninstall coset-cli
+```
+
+Upgrade and uninstall with the tool that installed it; `coset upgrade` is for
+checkouts and installations made by `install.sh`, and says so. A site-wide
+configuration for a package installation goes in `/etc/coset/config.toml`.
+More in [docs/install.md](https://github.com/manuelblancovalentin/coset/blob/master/docs/install.md).
 
 ### Running the installer
 

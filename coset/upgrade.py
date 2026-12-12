@@ -26,8 +26,8 @@ try:
 except ModuleNotFoundError:
     import tomli as tomllib
 
-from . import __version__
-from .config import TOOL_ROOT
+from . import DISTRIBUTION, __version__
+from .config import PACKAGE_INSTALL, TOOL_ROOT
 from .errors import CosetError
 
 DEFAULT_REPO = "manuelblancovalentin/coset"
@@ -127,11 +127,38 @@ def _numbers(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"\d+", version))
 
 
+def _package_manager_hint() -> str:
+    """How the Python package manager that installed coset upgrades it, judged from where the
+    environment lives; the other managers' commands follow."""
+    prefix = sys.prefix.replace(os.sep, "/")
+    if "/pipx/" in prefix:
+        first = f"pipx upgrade {DISTRIBUTION}"
+    elif "/uv/tools/" in prefix:
+        first = f"uv tool upgrade {DISTRIBUTION}"
+    else:
+        first = f"python -m pip install --upgrade {DISTRIBUTION}"
+    others = [
+        c
+        for c in (
+            f"pipx upgrade {DISTRIBUTION}",
+            f"uv tool upgrade {DISTRIBUTION}",
+            f"python -m pip install --upgrade {DISTRIBUTION}",
+        )
+        if c != first
+    ]
+    return f"`{first}` (or, if another tool installed it: " + ", ".join(f"`{c}`" for c in others) + ")"
+
+
 def _require_installation() -> None:
     if (TOOL_ROOT / ".git").exists():
         raise CosetError(
             f"{TOOL_ROOT} is a git checkout, not an installation made by install.sh; "
             "update it with `git pull`"
+        )
+    if PACKAGE_INSTALL:
+        raise CosetError(
+            f"coset is installed as the Python package {DISTRIBUTION}, so the tool that installed "
+            f"it upgrades it, not `coset upgrade`: {_package_manager_hint()}"
         )
     if not (TOOL_ROOT / MARKER).is_file():
         raise CosetError(

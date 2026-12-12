@@ -61,6 +61,7 @@ jobs:
           python -m pip install build==1.6.1 twine==7.0.0
           python -m build --outdir dist .
           python -m twine check --strict dist/*
+          python tools/release_check.py artifacts dist   # distribution, import package and command names
           for f in dist/*.whl dist/*.tar.gz; do
             python tools/release_check.py smoke "$f" --python "$(command -v python)"
           done

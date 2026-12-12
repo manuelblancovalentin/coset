@@ -20,6 +20,9 @@ TOOL_ROOT = Path(__file__).resolve().parents[1]
 # or an installation made by install.sh, and inside it (coset/_data, put there
 # when the wheel is built) when coset is installed as a Python package.
 DATA_ROOT = TOOL_ROOT if (TOOL_ROOT / "shell" / "init.bash").is_file() else Path(__file__).resolve().parent / "_data"
+# True when coset was installed as a Python package (pipx, uv tool, pip): its adapters live
+# inside the package and there is no installation directory to write into.
+PACKAGE_INSTALL = DATA_ROOT != TOOL_ROOT
 # A checkout or install.sh installation keeps the site configuration beside
 # itself; a package installation has no tool root to write into, so the
 # administrator's file lives under /etc.

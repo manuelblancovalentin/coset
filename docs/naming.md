@@ -49,6 +49,25 @@ but they are worth knowing when searching:
   on PyPI.
 - *Coset* is a term in group theory.
 
+## Names that carry it
+
+One product, several identifiers, kept apart on purpose:
+
+| Component | Name |
+|---|---|
+| Product, documentation, releases, citation | COSET |
+| Repository | `manuelblancovalentin/coset` |
+| PyPI and TestPyPI distribution | `coset-cli` |
+| Python package (`import coset`), source directory | `coset` |
+| Command, shell function, manual page, completions | `coset` |
+| Configuration and variables | `~/.coset`, `~/.config/coset`, `COSET_*` |
+
+The distribution name appears only where a package manager needs it
+(`pipx install coset-cli`, `pip show coset-cli`); there is no `coset-cli`
+command and no `coset_cli` package. In the source it is one constant,
+`coset.DISTRIBUTION`, which `tests/test_package.py` keeps equal to
+`pyproject.toml`, the release script and the workflows.
+
 ## What you lose, and how it is made up for
 
 `proj<Tab>` was an obvious cue for "project". With a name that does not say

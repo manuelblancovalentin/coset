@@ -17,7 +17,7 @@ Stdlib only. Every subcommand either succeeds, or prints why and exits 1; none u
     find-rehearsal --commit SHA [--repo R]  the successful rehearsal run for SHA (needs `gh`)
     notes      [--version V]                the changelog section, for release notes
     lock       OUTDIR --version V [--python PY] [--find-links DIR] [--sums FILE]
-                                            pylock.coset-<V>-py3NN.toml for PY's Python: coset and
+                                            pylock.coset-cli-<V>-py3NN.toml for PY's Python: coset and
                                             its dependencies, one wheel each, with SHA-256 hashes
     lock-verify LOCK... [--version V] [--sums FILE] [--pypi] [--local]
                                             a lock's structure and labels; coset's hash matches the
@@ -48,7 +48,14 @@ import zipfile
 from email.parser import HeaderParser
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NAME = "coset"
+# Four names, kept apart on purpose (see docs/naming.md): the product is COSET; the PyPI
+# distribution is NAME (pyproject.toml's [project] name); the import package and its source
+# directory are PACKAGE; the executable is COMMAND. A wheel's and an sdist's file names use the
+# normalized distribution name (PEP 427/625), FILE_STEM.
+NAME = "coset-cli"
+PACKAGE = "coset"
+COMMAND = "coset"
+FILE_STEM = re.sub(r"[-_.]+", "_", NAME).lower()
 INDEX = {"pypi": "https://pypi.org", "testpypi": "https://test.pypi.org"}
 PEP440 = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:(a|b|rc)(\d+))?$")  # the forms coset releases use
 
@@ -83,11 +90,15 @@ def sha256(path: str) -> str:
 
 
 def source_version() -> str:
-    text = open(os.path.join(ROOT, NAME, "__init__.py")).read()
+    text = open(os.path.join(ROOT, PACKAGE, "__init__.py")).read()
     found = re.findall(r'^__version__ = "([^"]+)"', text, re.M)
     if len(found) != 1:
         raise Refused("coset/__init__.py must set __version__ exactly once")
     pyproject = open(os.path.join(ROOT, "pyproject.toml")).read()
+    declared = re.search(r'^name = "([^"]+)"', pyproject, re.M)
+    if not declared or declared.group(1) != NAME:
+        raise Refused(f"pyproject.toml names the distribution {declared.group(1) if declared else None!r}, "
+                      f"but tools/release_check.py expects {NAME!r}")
     if not re.search(r'^dynamic = \[[^\]]*"version"', pyproject, re.M) or re.search(r"^version\s*=", pyproject, re.M):
         raise Refused("pyproject.toml must take the version from the package (dynamic), not set its own")
     return found[0]
@@ -111,19 +122,19 @@ def check_pypi_badge(readme: str, v: str, prerelease: bool) -> None:
     """Shields' dynamic PyPI badge shows only the newest *stable* version (for example 0.1.1),
     whatever `include_prereleases` says, so a pre-release names itself in a static badge linking to
     its own PyPI page. A final release goes back to the dynamic badge."""
-    badge = re.search(r'<a href="(https://pypi\.org/project/coset/[^"]*)"><img src="([^"]+)"', readme)
+    badge = re.search(rf'<a href="(https://pypi\.org/project/{re.escape(NAME)}/[^"]*)"><img src="([^"]+)"', readme)
     if not badge:
-        raise Refused("README.md has no PyPI badge linking to https://pypi.org/project/coset/")
+        raise Refused(f"README.md has no PyPI badge linking to https://pypi.org/project/{NAME}/")
     href, img = badge.groups()
     if prerelease:
         phase = PHASE[re.match(r"\d+\.\d+\.\d+(a|b|rc)", v).group(1)]
         want_img = f"https://img.shields.io/badge/PyPI-{v}%20%28{phase.replace(' ', '%20')}%29-blue"
-        if href != f"https://pypi.org/project/coset/{v}/" or img != want_img:
+        if href != f"https://pypi.org/project/{NAME}/{v}/" or img != want_img:
             raise Refused(f"README.md's PyPI badge must be the static one for {v}: link "
-                          f"https://pypi.org/project/coset/{v}/ and image {want_img}")
-    elif href != "https://pypi.org/project/coset/" or img != "https://img.shields.io/pypi/v/coset":
+                          f"https://pypi.org/project/{NAME}/{v}/ and image {want_img}")
+    elif href != f"https://pypi.org/project/{NAME}/" or img != f"https://img.shields.io/pypi/v/{NAME}":
         raise Refused("README.md's PyPI badge must be the dynamic one again for a final release: link "
-                      "https://pypi.org/project/coset/ and image https://img.shields.io/pypi/v/coset")
+                      f"https://pypi.org/project/{NAME}/ and image https://img.shields.io/pypi/v/{NAME}")
 
 
 def check_source(tag: str | None, main_ref: str | None) -> str:
@@ -175,10 +186,11 @@ def check_source(tag: str | None, main_ref: str | None) -> str:
 
 def _find(dirname: str, version: str) -> tuple[str, str]:
     files = sorted(f for f in os.listdir(dirname) if f.endswith((".whl", ".tar.gz")))
-    want = {f"{NAME}-{version}-py3-none-any.whl", f"{NAME}-{version}.tar.gz"}
+    want = {f"{FILE_STEM}-{version}-py3-none-any.whl", f"{FILE_STEM}-{version}.tar.gz"}
     if set(files) != want:
         raise Refused(f"{dirname} must hold exactly {sorted(want)}, found {files}")
-    return os.path.join(dirname, f"{NAME}-{version}-py3-none-any.whl"), os.path.join(dirname, f"{NAME}-{version}.tar.gz")
+    return (os.path.join(dirname, f"{FILE_STEM}-{version}-py3-none-any.whl"),
+            os.path.join(dirname, f"{FILE_STEM}-{version}.tar.gz"))
 
 
 def _metadata(wheel: str, sdist: str) -> tuple[dict, dict]:
@@ -187,9 +199,9 @@ def _metadata(wheel: str, sdist: str) -> tuple[dict, dict]:
         if len(meta) != 1:
             raise Refused("the wheel must contain one METADATA")
         wm = HeaderParser().parsestr(z.read(meta[0]).decode())
-        init = [n for n in z.namelist() if n == f"{NAME}/__init__.py"]
+        init = [n for n in z.namelist() if n == f"{PACKAGE}/__init__.py"]
         if not init:
-            raise Refused("the wheel has no coset/__init__.py")
+            raise Refused(f"the wheel has no {PACKAGE}/__init__.py")
         wv = re.search(r'^__version__ = "([^"]+)"', z.read(init[0]).decode(), re.M)
     with tarfile.open(sdist) as t:
         pk = [m for m in t.getmembers() if m.name.count("/") == 1 and m.name.endswith("/PKG-INFO")]
@@ -205,10 +217,17 @@ def check_artifacts(dirname: str, commit: str | None) -> None:
     wheel, sdist = _find(dirname, v)
     wm, sm = _metadata(wheel, sdist)
     for what, m in (("wheel", wm), ("sdist", sm)):
-        if m["name"] != NAME or m["version"] != v:
+        if re.sub(r"[-_.]+", "-", m["name"]).lower() != NAME or m["version"] != v:
             raise Refused(f"{what} metadata says {m['name']} {m['version']}, expected {NAME} {v}")
     if wm["code"] != v:
-        raise Refused(f"the wheel's coset.__version__ is {wm['code']}, expected {v}")
+        raise Refused(f"the wheel's {PACKAGE}.__version__ is {wm['code']}, expected {v}")
+    with zipfile.ZipFile(wheel) as z:  # one product, one import package: no coset_cli/ beside coset/
+        tops = {n.split("/")[0] for n in z.namelist() if "/" in n and not n.split("/")[0].endswith((".dist-info", ".data"))}
+        if tops != {PACKAGE}:
+            raise Refused(f"the wheel's top-level directories are {sorted(tops)}, expected only {PACKAGE!r}")
+        scripts = [n for n in z.namelist() if n.endswith(".dist-info/entry_points.txt")]
+        if not scripts or f"{COMMAND} = " not in z.read(scripts[0]).decode():
+            raise Refused(f"the wheel does not declare the {COMMAND!r} console script")
     sums = {os.path.basename(p): sha256(p) for p in (wheel, sdist)}
     with open(os.path.join(dirname, "SHA256SUMS"), "w") as f:
         for n, h in sorted(sums.items()):
@@ -298,7 +317,7 @@ def index_verify(dirname: str, index: str, wait: float) -> None:
 
 
 def smoke(artifact: str, python: str) -> None:
-    v = source_version() if os.path.exists(os.path.join(ROOT, NAME, "__init__.py")) else None
+    v = source_version() if os.path.exists(os.path.join(ROOT, PACKAGE, "__init__.py")) else None
     with tempfile.TemporaryDirectory(prefix="coset-smoke-") as d:
         venv, home = os.path.join(d, "venv"), os.path.join(d, "store")
         subprocess.run([python, "-m", "venv", venv], check=True)
@@ -309,7 +328,7 @@ def smoke(artifact: str, python: str) -> None:
         for k in ("PYTHONPATH", "COSET_SITE_CONFIG", "COSET_CONFIG"):
             env.pop(k, None)
         env["COSET_SITE_CONFIG"] = os.path.join(d, "no-site.toml")
-        coset = os.path.join(venv, "bin", "coset")
+        coset = os.path.join(venv, "bin", COMMAND)
 
         def run(*args, inp=None, ok=(0,)):
             r = subprocess.run(args, env=env, cwd=d, capture_output=True, text=True, timeout=120, input=inp)
@@ -317,8 +336,15 @@ def smoke(artifact: str, python: str) -> None:
                 raise Refused(f"{' '.join(args)} -> {r.returncode}\n{r.stdout}\n{r.stderr}")
             return r.stdout
         got = run(coset, "--version").strip()
-        if v and got != f"coset {v}":
-            raise Refused(f"coset --version printed {got!r}, expected 'coset {v}'")
+        if v and got != f"{COMMAND} {v}":
+            raise Refused(f"{COMMAND} --version printed {got!r}, expected '{COMMAND} {v}'")
+        shown = subprocess.run([pip, "show", NAME], capture_output=True, text=True)
+        if shown.returncode != 0 or f"Name: {NAME}" not in shown.stdout:
+            raise Refused(f"pip does not know the distribution {NAME!r} after installing {os.path.basename(artifact)}")
+        if subprocess.run([pip, "show", PACKAGE], capture_output=True, text=True).returncode == 0:
+            raise Refused(f"a distribution named {PACKAGE!r} is installed: the artifact must provide only {NAME!r}")
+        if subprocess.run([pip, "check"], capture_output=True, text=True).returncode != 0:
+            raise Refused("pip check reports broken requirements")
         mod = run(os.path.join(venv, "bin", "python"), "-I", "-c", "import coset; print(coset.__file__)").strip()
         if not mod.startswith(venv):
             raise Refused(f"imported coset from {mod}, not the fresh environment")
@@ -455,7 +481,7 @@ def check_lock(path: str, version: str | None, sums: str | None, local: bool = F
     except Exception as e:  # noqa: BLE001
         raise Refused(f"{path}: not valid TOML ({e})") from None
     base = os.path.basename(path)
-    m = re.fullmatch(r"pylock\.coset-([0-9a-z-]+)-py3(\d+)\.toml", base)
+    m = re.fullmatch(rf"pylock\.{re.escape(NAME)}-([0-9a-z-]+)-py3(\d+)\.toml", base)
     if not m:
         raise Refused(f"{base}: expected a name like {lock_name('X.Y.Z', '3.12')}")
     py = f"3.{m.group(2)}"
@@ -532,9 +558,9 @@ def lock_smoke(lock: str, pipx: str, python: str) -> None:
         r = px("install", "--global", "--python", python, f"--suffix={suffix}", "--lock", lock, f"{NAME}=={version}")
         if r.returncode != 0:
             raise Refused(f"pipx install --lock failed:\n{r.stdout}\n{r.stderr}")
-        app = os.path.join(d, "bin", f"{NAME}{suffix}")
+        app = os.path.join(d, "bin", f"{COMMAND}{suffix}")  # pipx suffixes the app and the environment alike
         got = subprocess.run([app, "--version"], env=env, capture_output=True, text=True).stdout.strip()
-        if got != f"{NAME} {version}":
+        if got != f"{COMMAND} {version}":
             raise Refused(f"{app} --version printed {got!r}")
         r = px("pin", "--global", f"{NAME}{suffix}")
         if r.returncode != 0:

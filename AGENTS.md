@@ -34,8 +34,15 @@ activation.
   linked or installed: **never create a command named `proj`** (not in `bin/`, a
   link layout, an installer or an adapter's `PATH` change); the geospatial PROJ
   library owns that executable and must never be shadowed.
-- coset is also a Python package (`pyproject.toml`, hatchling; the distribution name
-  is set there and is one line to change): `pipx install`, `uv tool install` or `pip`.
+- coset is also a Python package (`pyproject.toml`, hatchling): `pipx install coset-cli`,
+  `uv tool install coset-cli` or `pip`. **One product, separate names**: the PyPI distribution
+  is `coset-cli` (the constant `coset.DISTRIBUTION`, `pyproject.toml`'s `[project] name`,
+  `NAME` in `tools/release_check.py` and the workflows' URLs, kept equal by
+  `tests/test_package.py`); the import package, the source directory, the command, the shell
+  function, the configuration and the variables stay `coset`. Never rename the package to
+  `coset_cli`, never add a `coset-cli` command, never resolve package resources by the
+  distribution name. Installation and upgrade commands name the distribution; nothing else does.
+  `coset upgrade` refuses a package installation and prints the package manager's command.
   The repository keeps `shell/`, `templates/`, `skills/` and `share/` at its top level
   for a checkout and `install.sh`; the wheel carries the first two inside the package
   (`coset/_data`, `config.DATA_ROOT`) and the rest as shared data. Code that needs the

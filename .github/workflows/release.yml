@@ -1,4 +1,4 @@
-# Release coset to PyPI with Trusted Publishing (OIDC). No tokens are stored anywhere.
+# Release COSET to PyPI (distribution coset-cli; import package and command: coset) with Trusted Publishing (OIDC). No tokens are stored anywhere.
 #
 # Two separate runs, because the two GitHub environments accept different refs:
 #
@@ -13,7 +13,7 @@
 #      against the recorded hashes and against what TestPyPI serves, and waits for approval in the
 #      `pypi` environment (v* tags only). It then uploads those identical files, checks what PyPI
 #      serves, installs from PyPI, locks coset and its dependencies for each Python from what PyPI
-#      serves (pylock.coset-<version>-py3NN.toml, attested), and creates a DRAFT GitHub release. A draft does not trigger
+#      serves (pylock.coset-cli-<version>-py3NN.toml, attested), and creates a DRAFT GitHub release. A draft does not trigger
 #      Zenodo; publishing it is a separate, manual step.
 #
 # Jobs holding `id-token: write` (the two uploads, and the attestation of the locks) run no
@@ -164,7 +164,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: testpypi
-      url: https://test.pypi.org/project/coset/${{ needs.build.outputs.version }}/
+      url: https://test.pypi.org/project/coset-cli/${{ needs.build.outputs.version }}/
     permissions:
       id-token: write
     steps:
@@ -226,7 +226,7 @@ jobs:
           V=$(python -c "import json; print(json.load(open('dist/candidate.json'))['version'])")
           python -m venv /tmp/t
           for i in 1 2 3 4 5 6 7 8 9 10; do   # TestPyPI's simple index can lag behind its JSON API
-            /tmp/t/bin/pip install --no-deps --no-cache-dir --index-url https://test.pypi.org/simple/ "coset==$V" && break
+            /tmp/t/bin/pip install --no-deps --no-cache-dir --index-url https://test.pypi.org/simple/ "coset-cli==$V" && break
             sleep 30
           done
           test "$(/tmp/t/bin/coset --version)" = "coset $V"
@@ -287,7 +287,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/coset/${{ needs.promote.outputs.version }}/
+      url: https://pypi.org/project/coset-cli/${{ needs.promote.outputs.version }}/
     permissions:
       id-token: write
     steps:
@@ -350,7 +350,7 @@ jobs:
         run: |
           python -m venv /tmp/p
           for i in 1 2 3 4 5 6; do
-            /tmp/p/bin/pip install --no-cache-dir "coset==$V" && break
+            /tmp/p/bin/pip install --no-cache-dir "coset-cli==$V" && break
             sleep 30
           done
           test "$(/tmp/p/bin/coset --version)" = "coset $V"
@@ -461,7 +461,7 @@ jobs:
           (cd locks && sha256sum pylock.*.toml) > locks/PYLOCK-SHA256SUMS
           printf '\nDependency locks (one per Python; see docs/install.md, "Managed servers"):\n```\n%s\n```\n' \
               "$(cat locks/PYLOCK-SHA256SUMS)" >> notes.md
-          flags=(--draft --verify-tag --title "coset ${TAG#v}" --notes-file notes.md)
+          flags=(--draft --verify-tag --title "COSET ${TAG#v}" --notes-file notes.md)
           [ "$PRE" = "true" ] && flags+=(--prerelease)
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
             dist/*.whl dist/*.tar.gz dist/SHA256SUMS locks/pylock.*.toml locks/PYLOCK-SHA256SUMS

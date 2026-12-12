@@ -3,7 +3,9 @@ requires = ["hatchling>=1.18"]
 build-backend = "hatchling.build"
 
 [project]
-name = "coset"
+# The PyPI distribution is coset-cli; the import package (coset/), the command (coset) and the
+# product (COSET) keep their names. See docs/naming.md.
+name = "coset-cli"
 dynamic = ["version"]
 description = "Declarative working contexts for scientific computing: bring a project's tools, directories and settings into your shell with Lmod and a conda-family Python environment, and restore the shell when you leave."
 readme = "README.md"
