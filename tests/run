@@ -87,16 +87,17 @@ pass "shell initialization never activates a project environment"
 completion_projects=$(COSET_HOME="$tmp/completion-home" \
   "$root/bin/coset" _complete projects)
 [ -z "$completion_projects" ] || fail "unexpected completion fixture projects"
+# -u: skip compinit's directory-ownership check, which a CI checkout fails; it is not what is tested
 completion_state=$(zsh -f -c '
   source "$1/shell/init.zsh"
   autoload -Uz compinit
-  compinit -d "$2/zcompdump"
+  compinit -u -d "$2/zcompdump"
   print -r -- "${_comps[coset]-}"
 ' zsh "$root" "$tmp")
 [ "$completion_state" = _coset ] || fail "late completion registration"
 completion_state=$(zsh -f -c '
   autoload -Uz compinit
-  compinit -d "$2/zcompdump-early"
+  compinit -u -d "$2/zcompdump-early"
   source "$1/shell/init.zsh"
   print -r -- "${_comps[coset]-}"
 ' zsh "$root" "$tmp")
