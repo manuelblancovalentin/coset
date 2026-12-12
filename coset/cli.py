@@ -1329,7 +1329,9 @@ def _package_command() -> str | None:
     if (TOOL_ROOT / "bin" / "coset").is_file():
         return None
     started = os.path.abspath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
-    if os.path.basename(started) == "coset" and os.access(started, os.X_OK):
+    # `coset`, or a suffixed copy an administrator installs beside others (`coset-0.11.0a1`).
+    name = os.path.basename(started)
+    if (name == "coset" or name.startswith("coset-")) and os.access(started, os.X_OK):
         return started
     return shutil.which("coset")
 

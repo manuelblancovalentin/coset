@@ -550,7 +550,10 @@ def lock_smoke(lock: str, pipx: str, python: str) -> None:
     with tempfile.TemporaryDirectory(prefix="coset-lock-") as d:
         env = dict(os.environ, PIPX_GLOBAL_HOME=os.path.join(d, "opt"), PIPX_GLOBAL_BIN_DIR=os.path.join(d, "bin"),
                    PIPX_GLOBAL_MAN_DIR=os.path.join(d, "man"), PIPX_HOME=os.path.join(d, "home"),
-                   PIPX_BIN_DIR=os.path.join(d, "ubin"), PIPX_MAN_DIR=os.path.join(d, "uman"), HOME=d)
+                   PIPX_BIN_DIR=os.path.join(d, "ubin"), PIPX_MAN_DIR=os.path.join(d, "uman"),
+                   # pipx links a package's shell completions system-wide too (the wheel ships them)
+                   PIPX_GLOBAL_COMPLETION_DIR=os.path.join(d, "gshare"),
+                   PIPX_COMPLETION_DIR=os.path.join(d, "ushare"), HOME=d)
         env.pop("PYTHONPATH", None)
 
         def px(*args):

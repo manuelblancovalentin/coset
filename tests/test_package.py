@@ -51,6 +51,17 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(out.getvalue().splitlines(), [f". {config.DATA_ROOT}/shell/init.bash"])
         self.assertNotIn("COSET_EXECUTABLE", out.getvalue())
 
+    def test_a_suffixed_installation_names_its_own_command(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, expected in (("coset-0.11.0a1", True), ("coset", True), ("cosetx", False), ("other", False)):
+                exe = os.path.join(d, name)
+                open(exe, "w").close()
+                os.chmod(exe, 0o755)
+                with mock.patch.object(cli, "TOOL_ROOT", Path(d) / "none"), \
+                        mock.patch.object(cli.sys, "argv", [exe, "shell-init", "bash"]), \
+                        mock.patch.object(cli.shutil, "which", return_value=None):
+                    self.assertEqual(cli._package_command(), exe if expected else None, name)
+
     def test_shell_init_names_the_installed_command_of_a_package(self):
         out = io.StringIO()
         args = cli.build_parser().parse_args(["shell-init", "zsh"])
