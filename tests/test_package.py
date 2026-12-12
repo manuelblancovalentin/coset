@@ -89,7 +89,12 @@ class PackageTests(unittest.TestCase):
                 [sys.executable, "-c", code], cwd=tempfile.gettempdir(), env=env, capture_output=True, text=True
             )
         self.assertNotIn("decoy main", result.stdout)
-        self.assertIn("No module named 'coset'", result.stderr)
+        # Where coset is not installed (a checkout) the isolated process finds no `coset` at all;
+        # where it is (an editable install) it runs the real command. Either way the decoy is not used.
+        self.assertTrue(
+            "No module named 'coset'" in result.stderr or result.stdout.startswith(". "),
+            result.stdout + result.stderr,
+        )
 
     def test_the_launcher_hands_the_command_path_and_arguments_on(self):
         import _coset_entry
