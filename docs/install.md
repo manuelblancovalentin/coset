@@ -29,7 +29,7 @@ pipx install coset-cli          # or: uv tool install coset-cli
 coset init                      # adds the marked block to ~/.zshrc or ~/.bashrc
 ```
 
-While only pre-releases exist on PyPI, `pipx install "coset-cli==VERSION"` pins
+While only pre-releases exist on PyPI, `pipx install "coset-cli==0.11.0a1"` pins
 the exact version (an `==` pin needs no `--pre`). To read the shell lines before
 adding them: `coset shell-init zsh` (or `bash`); `eval "$(coset shell-init zsh)"`
 in your startup file does the same at every login, with one Python start per
@@ -62,7 +62,7 @@ new location.
 For an administrator, pipx's global mode installs one version for everyone:
 
 ```sh
-sudo pipx install --global "coset-cli==VERSION"
+sudo pipx install --global "coset-cli==0.11.0a1"
 ```
 
 and a startup snippet for all shells, such as `/etc/profile.d/coset.sh`, loads
@@ -75,10 +75,10 @@ rehearsal; they have not been run on a real server yet.
 ## 3. Managed servers (versioned, locked)
 
 The release workflow publishes a dependency lock per Python version
-(`pylock.coset-cli-VERSION-py3NN.toml`, with SHA-256 hashes and a build
+(`pylock.coset-cli-0-11-0a1-py3NN.toml`, with SHA-256 hashes and a build
 attestation) for administrators who install each version in its own environment
-and switch the default by an atomic link. `pipx install --global --suffix=-VERSION
---lock LOCK "coset-cli==VERSION"` is the shape; the exact procedure is in the
+and switch the default by an atomic link. `pipx install --global --suffix=-0.11.0a1
+--lock LOCK "coset-cli==0.11.0a1"` is the shape; the exact procedure is in the
 maintainer documentation of the release. It was rehearsed locally only up to
 the lock install and the refusal of a wrong hash.
 
@@ -88,7 +88,7 @@ the lock install and the refusal of a wrong hash.
   links the command and `bin/coset init` loads the adapter. `git pull` updates it.
 - **`install.sh`**: a prefix such as `/opt/coset` for a shared server, with the
   group registry set up for you; `coset upgrade` updates it. The raw URL is
-  `https://raw.githubusercontent.com/manuelblancovalentin/coset/master/install.sh`.
+  `https://raw.githubusercontent.com/manuelblancovalentin/coset/main/install.sh`.
 - **From the former name (`proj`)**: see [migration.md](migration.md).
 
 Never install a checkout, an `install.sh` prefix and a PyPI package into the

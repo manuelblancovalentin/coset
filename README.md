@@ -1,14 +1,19 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/manuelblancovalentin/coset/master/docs/static/img/coset-logo-dark-animated.png">
-    <img src="https://raw.githubusercontent.com/manuelblancovalentin/coset/master/docs/static/img/coset-logo-light-animated.png" alt="COSET" width="380" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/manuelblancovalentin/coset/main/docs/static/img/coset-logo-dark-animated.png">
+    <img src="https://raw.githubusercontent.com/manuelblancovalentin/coset/main/docs/static/img/coset-logo-light-animated.png" alt="COSET" width="380" />
   </picture>
 
   <p><strong>Declarative working contexts for scientific computing.</strong></p>
 
   <p>
-    <a href="https://github.com/manuelblancovalentin/coset/blob/master/LICENSE"><img src="https://img.shields.io/github/license/manuelblancovalentin/coset" alt="License"></a>
+    <a href="https://pypi.org/project/coset-cli/0.11.0a1/"><img src="https://img.shields.io/badge/PyPI-0.11.0a1%20%28alpha%29-blue" alt="PyPI 0.11.0a1 (alpha)"/></a>
+    <a href="https://github.com/manuelblancovalentin/coset/actions/workflows/ci.yml"><img src="https://github.com/manuelblancovalentin/coset/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+    <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+"/>
+    <a href="https://github.com/manuelblancovalentin/coset/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT"/></a>
   </p>
+
+  <p><sub>Status: alpha (0.11.0a1). COSET is the tool formerly called <code>proj</code>.</sub></p>
 </div>
 
 ---
@@ -37,7 +42,7 @@ $ coset deactivate
  ✅ - Project 'atlas' deactivated ✨
 ```
 
-![coset env stack](https://raw.githubusercontent.com/manuelblancovalentin/coset/master/docs/static/img/coset_env_stack.jpg)
+![coset env stack](https://raw.githubusercontent.com/manuelblancovalentin/coset/main/docs/static/img/coset_env_stack.jpg)
 
 ## What the name means
 
@@ -46,7 +51,7 @@ Think of a studio set prepared for a scene: you stay in the same terminal
 while the equipment and surroundings change. The mathematical word *coset*
 gives the name a scientific association; it does not claim that shell
 operations form a group. The longer explanation, and the names it was chosen
-over, are in [docs/naming.md](https://github.com/manuelblancovalentin/coset/blob/master/docs/naming.md).
+over, are in [docs/naming.md](https://github.com/manuelblancovalentin/coset/blob/main/docs/naming.md).
 
 The command, the Python package, the repository and the citation all use one
 name: `coset`.
@@ -65,12 +70,12 @@ coset migrate --apply          # copy ~/.proj and ~/.config/proj, replace the st
 coset migrate --rollback       # undo it
 ```
 
-See [docs/migration.md](https://github.com/manuelblancovalentin/coset/blob/master/docs/migration.md). COSET never installs a command
+See [docs/migration.md](https://github.com/manuelblancovalentin/coset/blob/main/docs/migration.md). COSET never installs a command
 named `proj`, so it cannot shadow the geospatial PROJ tools.
 
 ## Where it is going
 
-[docs/roadmap.md](https://github.com/manuelblancovalentin/coset/blob/master/docs/roadmap.md) describes the work planned beyond what this
+[docs/roadmap.md](https://github.com/manuelblancovalentin/coset/blob/main/docs/roadmap.md) describes the work planned beyond what this
 README documents: switching between contexts in one shell, Git-aware contexts,
 profiles, running a command in a context without an interactive shell, and
 reproducibility records. Everything in that file is **proposed**; nothing in it
@@ -194,7 +199,7 @@ module declares `family("project")`, so Lmod guarantees that **one coset
 environment is active per shell**. Different terminals can have different
 environments active at the same time.
 
-![env activation](https://raw.githubusercontent.com/manuelblancovalentin/coset/master/docs/static/img/env_activation.jpg)
+![env activation](https://raw.githubusercontent.com/manuelblancovalentin/coset/main/docs/static/img/env_activation.jpg)
 
 
 Environments live in **registries**:
@@ -231,8 +236,7 @@ coset init
 
 `uv tool install coset-cli` and `python -m pip install coset-cli` (inside a
 virtual environment, for the Python API) work the same way. While only
-pre-releases exist, pin the exact version shown on the
-[PyPI page](https://pypi.org/project/coset-cli/): `pipx install "coset-cli==VERSION"`.
+pre-releases exist, pin the exact version ([PyPI page](https://pypi.org/project/coset-cli/0.11.0a1/)): `pipx install "coset-cli==0.11.0a1"`.
 The first PyPI release is not published yet; until then, use the installer
 below or a checkout.
 
@@ -250,14 +254,14 @@ pipx uninstall coset-cli        # uv tool uninstall coset-cli
 Upgrade and uninstall with the tool that installed it; `coset upgrade` is for
 checkouts and installations made by `install.sh`, and says so. A site-wide
 configuration for a package installation goes in `/etc/coset/config.toml`.
-More in [docs/install.md](https://github.com/manuelblancovalentin/coset/blob/master/docs/install.md).
+More in [docs/install.md](https://github.com/manuelblancovalentin/coset/blob/main/docs/install.md).
 
 ### Running the installer
 
 From GitHub:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/manuelblancovalentin/coset/master/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/manuelblancovalentin/coset/main/install.sh | sh
 ```
 
 Or from a checkout:
@@ -322,7 +326,7 @@ installs:
 With `curl … | sh`, pass options after `sh -s --`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/manuelblancovalentin/coset/master/install.sh | sh -s -- --yes --prefix ~/opt/coset
+curl -fsSL https://raw.githubusercontent.com/manuelblancovalentin/coset/main/install.sh | sh -s -- --yes --prefix ~/opt/coset
 ```
 
 ### Upgrading and uninstalling
@@ -354,7 +358,7 @@ first upgrade to a release that has this command still needs the installer
 place: install coset in its own directory (`/opt/coset`, with `--import-config`
 to carry the site configuration over), run `coset migrate` as each person, and
 remove the old directory when no shell opened before the rename remains. See
-[docs/migration.md](https://github.com/manuelblancovalentin/coset/blob/master/docs/migration.md). Running the installer again with the same prefix does the
+[docs/migration.md](https://github.com/manuelblancovalentin/coset/blob/main/docs/migration.md). Running the installer again with the same prefix does the
 same job and remains available; passing `--python-manager` during an
 upgrade changes only that setting.
 
@@ -487,10 +491,10 @@ active, and deactivating puts your own modules back (`restore_login_modules = fa
 in the `[behavior]` table of the configuration turns this off).
 
 Other programs can read environments and the module catalogue as JSON; see
-[machine-readable output](https://github.com/manuelblancovalentin/coset/blob/master/docs/machine-readable.md).
+[machine-readable output](https://github.com/manuelblancovalentin/coset/blob/main/docs/machine-readable.md).
 
 A coding agent working in a project can read
-[how coset declares and enters a Python environment](https://github.com/manuelblancovalentin/coset/blob/master/docs/for-project-agents.md)
+[how coset declares and enters a Python environment](https://github.com/manuelblancovalentin/coset/blob/main/docs/for-project-agents.md)
 (conda-family environments and a `venv` inside the project folder).
 
 ### Python environments
@@ -587,7 +591,7 @@ outside the shell (servers, mounts) needs a matching shutdown hook.
 When a team develops a package that the shared environment also installs, coset
 stays out of Git and gives each person a way to put their own clone first. The
 full recipe, with the reasons, is in
-[docs/shared-software-projects.md](https://github.com/manuelblancovalentin/coset/blob/master/docs/shared-software-projects.md). In short:
+[docs/shared-software-projects.md](https://github.com/manuelblancovalentin/coset/blob/main/docs/shared-software-projects.md). In short:
 
 ```sh
 # Put your clone ahead of the installed package, for you only, undone on deactivate:
@@ -822,7 +826,7 @@ environments: an administrator installs coset once, every group member can
 activate every shared environment, and each environment can be changed only
 by its creator unless it is made group-writable.
 
-![multi user](https://raw.githubusercontent.com/manuelblancovalentin/coset/master/docs/static/img/multi_user.jpg)
+![multi user](https://raw.githubusercontent.com/manuelblancovalentin/coset/main/docs/static/img/multi_user.jpg)
 
 ### Administrator setup
 
@@ -840,7 +844,7 @@ by its creator unless it is made group-writable.
 2. Install as root in shared mode:
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/manuelblancovalentin/coset/master/install.sh \
+   curl -fsSL https://raw.githubusercontent.com/manuelblancovalentin/coset/main/install.sh \
      | sudo sh -s -- --mode shared --group coset --python-manager conda
    ```
 
@@ -1072,7 +1076,7 @@ activated, which is what `coset deactivate` undoes even if the project's record
 changed since. `COSET_ACTIVE` is the one for other tools to read: it is non-empty
 exactly while an environment is active in this shell. When coset draws the prompt
 marker it also exports `COSET_PROMPT_TOKENS`, the names of the tokens it shows
-(see [Prompt markers](https://github.com/manuelblancovalentin/coset/blob/master/docs/prompt-markers.md)).
+(see [Prompt markers](https://github.com/manuelblancovalentin/coset/blob/main/docs/prompt-markers.md)).
 
 ## Project metadata reference
 
@@ -1125,7 +1129,7 @@ Keys accepted by `coset config`: `project.description`, `project.root`,
 `environment.<VARIABLE>`, `environment_paths.<VARIABLE>.prepend|append`, and
 `aliases.<name>`. The `[python.stamp]` and `[derived]` tables are written by
 `coset python-env stamp` and `coset create --from`, never by `coset config`. Details:
-[docs/metadata.md](https://github.com/manuelblancovalentin/coset/blob/master/docs/metadata.md).
+[docs/metadata.md](https://github.com/manuelblancovalentin/coset/blob/main/docs/metadata.md).
 
 ## Command reference
 
@@ -1191,8 +1195,8 @@ set_alias("atlas-root", "cd /projects/atlas")
 
 A content digest avoids rewriting it when nothing changed. Nothing about
 activation is stored outside the shell itself. See
-[docs/architecture.md](https://github.com/manuelblancovalentin/coset/blob/master/docs/architecture.md) and
-[docs/lifecycle.md](https://github.com/manuelblancovalentin/coset/blob/master/docs/lifecycle.md).
+[docs/architecture.md](https://github.com/manuelblancovalentin/coset/blob/main/docs/architecture.md) and
+[docs/lifecycle.md](https://github.com/manuelblancovalentin/coset/blob/main/docs/lifecycle.md).
 
 ### State drift and `coset status`
 
@@ -1204,7 +1208,7 @@ run `coset deactivate --force`. A project whose Python environment was *changed
 in its record* after the shell activated it is not drift: see
 [Activate and deactivate](#activate-and-deactivate).
 
-![drift](https://raw.githubusercontent.com/manuelblancovalentin/coset/master/docs/static/img/drift.jpg)
+![drift](https://raw.githubusercontent.com/manuelblancovalentin/coset/main/docs/static/img/drift.jpg)
 
 ### Additional metadata roots
 
@@ -1281,7 +1285,7 @@ locale is not UTF-8, `TERM` is `linux` or `dumb`, or `COSET_PLAIN_PROMPT=1`. The
 `[prompt]` table of the configuration adds tokens (one row each), removes
 them, or switches the tokens (`show_tokens`) or the prefix change
 (`hide_manager_prefix`) off. The list of emoji taken, the variables other tools
-read, and the details are in [docs/prompt-markers.md](https://github.com/manuelblancovalentin/coset/blob/master/docs/prompt-markers.md).
+read, and the details are in [docs/prompt-markers.md](https://github.com/manuelblancovalentin/coset/blob/main/docs/prompt-markers.md).
 
 ### Customizing `coset info` for a site
 
@@ -1332,7 +1336,7 @@ Start with `coset doctor`; every failing check names the fix. Common cases:
   `/usr/bin/coset` (the COSET cartography tool); initialize the shell so coset's
   `bin/` comes first.
 
-More in [docs/troubleshooting.md](https://github.com/manuelblancovalentin/coset/blob/master/docs/troubleshooting.md).
+More in [docs/troubleshooting.md](https://github.com/manuelblancovalentin/coset/blob/main/docs/troubleshooting.md).
 
 ## Development
 

@@ -5,7 +5,7 @@ description: Use when you want to create a coset project environment, share it w
 
 # Create, share and remove a project environment
 
-Verified 2026-12-11 with coset 0.10.1 in a scratch HOME with a scratch shared registry and your own primary group.
+Verified 2026-12-12 with coset 0.11.0a1 in a scratch HOME with a scratch shared registry and your own primary group.
 
 ## How do I create an environment?
 ```bash

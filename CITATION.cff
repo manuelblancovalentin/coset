@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: >-
+  If you use COSET in your research, please cite it using these metadata. Each released version
+  is archived on Zenodo; cite the version you used.
+type: software
+title: "COSET: Declarative Management of Computational Contexts for Scientific Computing"
+abstract: >-
+  COSET brings the tools, directories and settings a task needs into the current shell, and
+  restores the shell state it manages when you leave. A named, reversible working context
+  combines Lmod modules, a conda-family Python environment, variables, paths, aliases and hooks,
+  and can be private or shared with a Unix group on a multi-user scientific computing system.
+authors:
+  - given-names: Manuel
+    family-names: Blanco Valentin
+    orcid: "https://orcid.org/0000-0002-5298-6225"
+    affiliation: Northwestern University
+license: MIT
+version: 0.11.0a1
+date-released: "2026-12-12"
+repository-code: "https://github.com/manuelblancovalentin/coset"
+url: "https://github.com/manuelblancovalentin/coset"
+keywords:
+  - computational environments
+  - working contexts
+  - Lmod
+  - shell
+  - research software
+  - scientific computing
+  - reproducibility

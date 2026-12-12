@@ -5,7 +5,7 @@ description: Use when you want to link a conda-family Python environment to a co
 
 # The Python environment of a project, and your own
 
-Verified 2026-12-11 with coset 0.10.1 (micromamba on the host; paths used instead of environment names, so no environment was built). Not verified: activating a real conda or mamba environment through coset with a personal setting.
+Verified 2026-12-12 with coset 0.11.0a1 (micromamba on the host; paths used instead of environment names, so no environment was built). Not verified: activating a real conda or mamba environment through coset with a personal setting.
 
 ## How do I link a Python environment to a project?
 coset does not build Python environments; it records which existing one to activate.

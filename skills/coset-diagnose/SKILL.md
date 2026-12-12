@@ -5,7 +5,7 @@ description: Use when a coset command fails or a project environment does not lo
 
 # Read the state of coset and fix common problems
 
-Verified 2026-12-11 with coset 0.10.1 and Lmod 9.4.2 in a scratch HOME. Anything not listed is not verified.
+Verified 2026-12-12 with coset 0.11.0a1 and Lmod 9.4.2 in a scratch HOME. Anything not listed is not verified.
 
 ## What is active, and what is this project?
 ```bash

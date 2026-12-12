@@ -72,7 +72,7 @@ the shared registry (`coset create ... --shared`) and its folder is under `DIR`.
 ```json
 {
   "schema": 2,
-  "coset_version": "0.10.1",
+  "coset_version": "0.11.0a1",
   "generated": "2026-10-27T18:00:00Z",
   "skipped": 0,
   "unreadable": 0,
@@ -149,7 +149,7 @@ tree) and answers for the person who runs it.
 ```json
 {
   "schema": 2,
-  "coset_version": "0.10.1",
+  "coset_version": "0.11.0a1",
   "generated": "2026-10-27T18:00:00Z",
   "modules": [
     {"name": "simtool", "category": "application", "versions": ["20.1", "21.1"],
@@ -200,7 +200,7 @@ contains a path or a user name. The format (`schema` 2):
 ```json
 {
   "schema": 2,
-  "coset_version": "0.10.1",
+  "coset_version": "0.11.0a1",
   "generated": "2026-10-30T20:09:50Z",
   "environment": {"name": "atlas", "scope": "shared", "active": true, "copied_from": null},
   "state": "consistent",

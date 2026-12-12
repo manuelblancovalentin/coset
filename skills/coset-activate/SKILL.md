@@ -5,7 +5,7 @@ description: Use when you want to enter or leave a project environment with cose
 
 # Activate a project and choose where the shell lands
 
-Verified 2026-12-11 with coset 0.10.1 (the `--mine` behavior settings do not exist in 0.9.0 or older: check `coset --version`), in Bash with Lmod 9.4.2. Anything not listed here is not verified.
+Verified 2026-12-12 with coset 0.11.0a1 (the `--mine` behavior settings do not exist in 0.9.0 or older: check `coset --version`), in Bash with Lmod 9.4.2. Anything not listed here is not verified.
 
 ## How do I enter and leave a project?
 ```bash
