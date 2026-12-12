@@ -13,6 +13,11 @@ done)
 PATH=${PATH%:}
 export PATH
 
+# Every check builds its own HOME; a runner's own XDG directories or COSET_* settings must not
+# redirect where the tool reads and writes.
+unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_STATE_HOME
+for v in $(env | sed -n 's/^\(COSET_[A-Za-z_]*\)=.*/\1/p'); do unset "$v"; done
+
 fail() {
   printf 'not ok - %s\n' "$1" >&2
   exit 1
@@ -831,7 +836,8 @@ pass "coset share and coset unshare move an environment between registries uncha
 # A person's own Python environment with a shared environment: one private file.
 mkdir -p "$tmp/mamba/envs/mine/conda-meta"
 cp "$shared_registry/team/project.toml" "$tmp/team.before"
-share_env set-python-env --env team --mine "$tmp/mamba/envs/mine" >/dev/null || fail "set-python-env --mine"
+mine_out=$(share_env set-python-env --env team --mine "$tmp/mamba/envs/mine" 2>&1) ||
+  fail "set-python-env --mine: $mine_out"
 cmp -s "$tmp/team.before" "$shared_registry/team/project.toml" || fail "--mine changed the shared document"
 [ "$(stat -c '%a' "$install_home/.config/coset/projects/team.toml")" = 600 ] || fail "personal settings file mode"
 share_env info --env team | grep -q "Python override *yours" || fail "info says the override is in effect"
