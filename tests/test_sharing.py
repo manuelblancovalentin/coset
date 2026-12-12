@@ -12,13 +12,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from proj import sharing
-from proj.config import load_config
-from proj.discovery import resolve, scan
-from proj.editor import create_document
-from proj.errors import ProjError
-from proj.export import environments_snapshot
-from proj.metadata import load_project
+from coset import sharing
+from coset.config import load_config
+from coset.discovery import resolve, scan
+from coset.editor import create_document
+from coset.errors import CosetError
+from coset.export import environments_snapshot
+from coset.metadata import load_project
 
 
 class Fixture(unittest.TestCase):
@@ -39,13 +39,13 @@ class Fixture(unittest.TestCase):
         self.patch = patch.dict(
             os.environ,
             {
-                "PROJ_SITE_CONFIG": str(site),
-                "PROJ_CONFIG": str(self.base / "user.toml"),
-                "PROJ_CACHE_HOME": str(self.base / "cache"),
+                "COSET_SITE_CONFIG": str(site),
+                "COSET_CONFIG": str(self.base / "user.toml"),
+                "COSET_CACHE_HOME": str(self.base / "cache"),
             },
         )
         self.patch.start()
-        for variable in ("PROJ_HOME", "PROJ_PROJECT_ROOTS", "PROJ_ACTIVE"):
+        for variable in ("COSET_HOME", "COSET_PROJECT_ROOTS", "COSET_ACTIVE"):
             os.environ.pop(variable, None)
         self.config = load_config()
         self.private = self.config.registry
@@ -97,7 +97,7 @@ class ShareTests(Fixture):
         document = self.make(self.private)
         taken = self.make(self.shared)
         before = taken.read_bytes()
-        with self.assertRaisesRegex(ProjError, "already exists"):
+        with self.assertRaisesRegex(CosetError, "already exists"):
             sharing.share(self.config, "ledger")
         self.assertTrue(document.exists())
         self.assertEqual(taken.read_bytes(), before)
@@ -107,24 +107,24 @@ class ShareTests(Fixture):
         self.make(self.private)
         (self.shared / "ledger").mkdir()
         (self.shared / "ledger" / "old.txt").write_text("x")
-        with self.assertRaisesRegex(ProjError, "holds other files"):
+        with self.assertRaisesRegex(CosetError, "holds other files"):
             sharing.share(self.config, "ledger")
         self.assertTrue((self.private / "ledger" / "project.toml").exists())
         self.assertEqual((self.shared / "ledger" / "old.txt").read_text(), "x")
 
     def test_share_needs_a_private_environment(self):
         self.make(self.shared)
-        with self.assertRaisesRegex(ProjError, "not private"):
+        with self.assertRaisesRegex(CosetError, "not private"):
             sharing.share(self.config, "ledger")
-        with self.assertRaisesRegex(ProjError, "unknown private"):
+        with self.assertRaisesRegex(CosetError, "unknown private"):
             sharing.share(self.config, "nothing")
-        with self.assertRaises(ProjError):
+        with self.assertRaises(CosetError):
             sharing.share(self.config, "../escape")
 
     def test_share_refuses_the_environment_active_in_this_shell(self):
         self.make(self.private)
-        with patch.dict(os.environ, {"PROJ_ACTIVE": "ledger"}):
-            with self.assertRaisesRegex(ProjError, "active in this shell"):
+        with patch.dict(os.environ, {"COSET_ACTIVE": "ledger"}):
+            with self.assertRaisesRegex(CosetError, "active in this shell"):
                 sharing.share(self.config, "ledger")
         self.assertTrue((self.private / "ledger" / "project.toml").exists())
         self.assertEqual(list(self.shared.iterdir()), [])
@@ -132,7 +132,7 @@ class ShareTests(Fixture):
     def test_share_without_a_shared_registry(self):
         self.make(self.private)
         config = dataclasses.replace(self.config, shared_registry=None)
-        with self.assertRaisesRegex(ProjError, "no shared registry"):
+        with self.assertRaisesRegex(CosetError, "no shared registry"):
             sharing.share(config, "ledger")
 
     def test_a_failed_copy_leaves_the_environment_where_it_was(self):
@@ -147,7 +147,7 @@ class ShareTests(Fixture):
                 raise OSError(28, "No space left on device")
             return real(source, target, *args, **kwargs)
 
-        with patch("proj.sharing.shutil.copyfile", flaky):
+        with patch("coset.sharing.shutil.copyfile", flaky):
             with self.assertRaises(OSError):
                 sharing.share(self.config, "ledger")
         self.assertEqual(document.read_bytes(), before)
@@ -163,7 +163,7 @@ class ShareTests(Fixture):
             seen.append(sorted(str(path) for path in self.shared.glob("*/project.toml")))
             return real(source, target)
 
-        with patch("proj.sharing.os.rename", watch):
+        with patch("coset.sharing.os.rename", watch):
             sharing.share(self.config, "ledger")
         self.assertEqual(seen, [[]])
 
@@ -181,27 +181,27 @@ class ShareTests(Fixture):
 
     def test_only_the_creator_can_unshare(self):
         shared = self.make(self.shared)
-        with patch("proj.sharing.os.getuid", return_value=os.getuid() + 1):
-            with self.assertRaisesRegex(ProjError, "only its creator"):
+        with patch("coset.sharing.os.getuid", return_value=os.getuid() + 1):
+            with self.assertRaisesRegex(CosetError, "only its creator"):
                 sharing.unshare(self.config, "ledger", False)
         self.assertTrue(shared.exists())
         self.assertFalse((self.private / "ledger").exists())
 
     def test_unshare_refuses_while_active(self):
         shared = self.make(self.shared)
-        with patch.dict(os.environ, {"PROJ_ACTIVE": "ledger"}):
-            with self.assertRaisesRegex(ProjError, "active in this shell"):
+        with patch.dict(os.environ, {"COSET_ACTIVE": "ledger"}):
+            with self.assertRaisesRegex(CosetError, "active in this shell"):
                 sharing.unshare(self.config, "ledger", "group-writable")
-        with patch("proj.sharing.active_elsewhere", return_value=["vim (pid 7, ana)"]):
-            with self.assertRaisesRegex(ProjError, "looks active in vim"):
+        with patch("coset.sharing.active_elsewhere", return_value=["vim (pid 7, ana)"]):
+            with self.assertRaisesRegex(CosetError, "looks active in vim"):
                 sharing.unshare(self.config, "ledger", False)
             self.assertTrue(shared.exists())
             sharing.unshare(self.config, "ledger", "group-writable")
         self.assertTrue((self.private / "ledger" / "project.toml").exists())
 
     def test_active_elsewhere_sees_a_program_started_from_an_activated_shell(self):
-        environment = {**os.environ, "PROJ_ACTIVE": "ledger"}
-        other = {**os.environ, "PROJ_ACTIVE": "ledger-two"}
+        environment = {**os.environ, "COSET_ACTIVE": "ledger"}
+        other = {**os.environ, "COSET_ACTIVE": "ledger-two"}
         with subprocess.Popen(["sleep", "30"], env=environment) as one, subprocess.Popen(["sleep", "30"], env=other) as two:
             try:
                 found = sharing.active_elsewhere("ledger")
@@ -216,13 +216,13 @@ class ShareTests(Fixture):
         shared = self.make(self.shared)
         mine = self.make(self.private)
         before = mine.read_bytes()
-        with self.assertRaisesRegex(ProjError, "already exists"):
+        with self.assertRaisesRegex(CosetError, "already exists"):
             sharing.unshare(self.config, "ledger", False)
         self.assertTrue(shared.exists())
         self.assertEqual(mine.read_bytes(), before)
 
     def test_unshare_unknown(self):
-        with self.assertRaisesRegex(ProjError, "unknown shared"):
+        with self.assertRaisesRegex(CosetError, "unknown shared"):
             sharing.unshare(self.config, "nothing", False)
 
 
@@ -258,11 +258,11 @@ class AccessTests(Fixture):
 
     def test_a_group_the_creator_is_not_in_or_that_does_not_exist_is_refused(self):
         self.make(self.private)
-        with self.assertRaisesRegex(ProjError, "does not exist"):
+        with self.assertRaisesRegex(CosetError, "does not exist"):
             sharing.share(self.config, "ledger", "owner", "no-such-group-here")
         foreign = self.foreign_group()
         if foreign and os.getuid() != 0:
-            with self.assertRaisesRegex(ProjError, "not a member"):
+            with self.assertRaisesRegex(CosetError, "not a member"):
                 sharing.share(self.config, "ledger", "owner", foreign)
         self.assertTrue((self.private / "ledger" / "project.toml").exists())
         self.assertEqual(list(self.shared.iterdir()), [])
@@ -290,16 +290,16 @@ class AccessTests(Fixture):
     def test_only_the_creator_changes_access_and_private_environments_have_none(self):
         document = self.make(self.shared)
         document.parent.chmod(0o2755)
-        with patch("proj.sharing.os.getuid", return_value=os.getuid() + 1):
-            with self.assertRaisesRegex(ProjError, "only its creator"):
+        with patch("coset.sharing.os.getuid", return_value=os.getuid() + 1):
+            with self.assertRaisesRegex(CosetError, "only its creator"):
                 sharing.change_access(self.config, "ledger", "private")
         self.assertEqual(self.mode(document.parent), 0o2755)
         self.make(self.private, "mine")
-        with self.assertRaisesRegex(ProjError, "private"):
+        with self.assertRaisesRegex(CosetError, "private"):
             sharing.change_access(self.config, "mine", "private")
 
     def test_description_names_the_environments_group_and_access(self):
-        from proj import access
+        from coset import access
         document = self.make(self.shared)
         for level, text in {"owner": "editable by owner", "group-writable": "editable by group", "private": "only"}.items():
             document.parent.chmod(access.SHARED_DIR_MODES[level])
@@ -326,7 +326,7 @@ class UnreadableTests(Fixture):
             self.assertEqual(len(found.unreadable), 1)
             strict = scan(self.config, strict=True)
             self.assertEqual((strict.problems, len(strict.unreadable)), ([], 1))
-            with self.assertRaisesRegex(ProjError, "no permission"):
+            with self.assertRaisesRegex(CosetError, "no permission"):
                 resolve(self.config, "gated")
             document = environments_snapshot(
                 self.config, found.projects.values(), len(found.problems), unreadable=len(found.unreadable)

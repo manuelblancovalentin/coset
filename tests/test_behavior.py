@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from proj.config import load_config
-from proj.errors import ConfigError
+from coset.config import load_config
+from coset.errors import ConfigError
 
 
 class BehaviorSwitchTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class BehaviorSwitchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             site = Path(directory) / "site.toml"
             site.write_text("schema = 1\n" + text)
-            environment = {"PROJ_SITE_CONFIG": str(site), "PROJ_CONFIG": str(Path(directory) / "none.toml")}
+            environment = {"COSET_SITE_CONFIG": str(site), "COSET_CONFIG": str(Path(directory) / "none.toml")}
             with patch.dict(os.environ, environment):
                 return load_config()
 

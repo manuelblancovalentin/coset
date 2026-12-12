@@ -1,28 +1,35 @@
-# Interactive Zsh integration for proj. Safe to source repeatedly.
-[[ -n ${__PROJ_INITIALIZED-} ]] && return 0
-typeset -g __PROJ_INITIALIZED=1
+# Interactive Zsh integration for coset. Safe to source repeatedly.
+[[ -n ${__COSET_INITIALIZED-} ]] && return 0
+# A shell that already loaded the integration of the tool's former name (proj)
+# keeps it: two integrations in one shell would fight over the prompt, the
+# completion and the active-environment state. Open a new shell to use coset.
+if [[ -n ${__PROJ_INITIALIZED-} ]]; then
+  [[ -o interactive ]] && print -u2 -r -- 'coset: the former proj integration is loaded in this shell; open a new shell to use coset'
+  return 0
+fi
+typeset -g __COSET_INITIALIZED=1
 
-typeset -g PROJ_TOOL_ROOT=${${(%):-%N}:A:h:h}
-typeset -g PROJ_SHELL_NAME=zsh
+typeset -g COSET_TOOL_ROOT=${${(%):-%N}:A:h:h}
+typeset -g COSET_SHELL_NAME=zsh
 
-typeset -g PROJ_COMPLETION_DIR=$PROJ_TOOL_ROOT/shell/completions
-if [[ ${fpath[(Ie)$PROJ_COMPLETION_DIR]} -eq 0 ]]; then
-  fpath=("$PROJ_COMPLETION_DIR" $fpath)
+typeset -g COSET_COMPLETION_DIR=$COSET_TOOL_ROOT/shell/completions
+if [[ ${fpath[(Ie)$COSET_COMPLETION_DIR]} -eq 0 ]]; then
+  fpath=("$COSET_COMPLETION_DIR" $fpath)
 fi
 
-_proj_is_function() {
+_coset_is_function() {
   (( $+functions[$1] ))
 }
 
-_proj_cd() {
+_coset_cd() {
   builtin cd -q -- "$1"
 }
 
-source "$PROJ_TOOL_ROOT/shell/core.sh"
+source "$COSET_TOOL_ROOT/shell/core.sh"
 
-# Draw `proj info` as a dots panel, or as the CLI's plain table without dots.
+# Draw `coset info` as a dots panel, or as the CLI's plain table without dots.
 # A site profile sourced later may redefine this function.
-_proj_render_info() {
+_coset_render_info() {
   emulate -L zsh
   local environment_name=$1
   shift
@@ -53,62 +60,62 @@ _proj_render_info() {
 }
 
 # Announce presence in the dots welcome table, if dots is loaded. This is
-# presentation-only: dots does not discover or manage proj. dots treats the
-# description as an opaque, already-styled string, so proj colors the tool
+# presentation-only: dots does not discover or manage coset. dots treats the
+# description as an opaque, already-styled string, so coset colors the tool
 # names it mentions (Lmod, micromamba) the same command color dots itself
 # uses, when dots' palette is available.
 if (( $+functions[dots_register_tool] )); then
-  local -a _proj_info=()
-  man -w proj >/dev/null 2>&1 && _proj_info+=('man proj')
-  _proj_info+=('tldr proj')
-  local _proj_lmod=Lmod _proj_mamba=micromamba
+  local -a _coset_info=()
+  man -w coset >/dev/null 2>&1 && _coset_info+=('man coset')
+  _coset_info+=('tldr coset')
+  local _coset_lmod=Lmod _coset_mamba=micromamba
   if (( $+functions[dots_style_string] )); then
-    dots_style_string "$CLR_CMD" 'Lmod'; _proj_lmod=$REPLY
-    dots_style_string "$CLR_CMD" 'micromamba'; _proj_mamba=$REPLY
+    dots_style_string "$CLR_CMD" 'Lmod'; _coset_lmod=$REPLY
+    dots_style_string "$CLR_CMD" 'micromamba'; _coset_mamba=$REPLY
   fi
-  dots_register_tool proj '🧭' \
-    "Metadata-driven project environment manager ($_proj_lmod + $_proj_mamba)." \
-    "${_proj_info[@]}"
-  unset _proj_info _proj_lmod _proj_mamba
+  dots_register_tool coset '🧭' \
+    "Metadata-driven project environment manager ($_coset_lmod + $_coset_mamba)." \
+    "${_coset_info[@]}"
+  unset _coset_info _coset_lmod _coset_mamba
 fi
 
-# Prompt segment: "[proj:<name> <tokens>] " in front of PROMPT while an environment is
+# Prompt segment: "[coset:<name> <tokens>] " in front of PROMPT while an environment is
 # active, nothing otherwise. A framework that draws the badge itself (dots,
-# unless DOTS_PROMPT=never) is left to do so, and PROJ_PROMPT=off disables this.
-# PROJ_PROMPT_SEGMENT holds the segment in prompt-escape form for prompts that
+# unless DOTS_PROMPT=never) is left to do so, and COSET_PROMPT=off disables this.
+# COSET_PROMPT_SEGMENT holds the segment in prompt-escape form for prompts that
 # place it themselves (they need prompt_subst).
-typeset -g _proj_prompt_badge=''
-_proj_prompt_update() {
+typeset -g _coset_prompt_badge=''
+_coset_prompt_update() {
   emulate -L zsh
   [[ -o interactive ]] || return 0
   local badge='' label
-  if [[ -n ${PROJ_ACTIVE-} ]]; then
+  if [[ -n ${COSET_ACTIVE-} ]]; then
     # The tokens are read from the environment now (see "Prompt tokens" in core.sh).
-    _proj_prompt_tokens
-    label=${PROJ_ACTIVE}${_proj_prompt_text:+ $_proj_prompt_text}
+    _coset_prompt_tokens
+    label=${COSET_ACTIVE}${_coset_prompt_text:+ $_coset_prompt_text}
     if [[ -n ${NO_COLOR-} ]]; then
-      badge="[proj:${label}]"
+      badge="[coset:${label}]"
     else
-      badge="%F{134}[proj:%f%F{cyan}${label}%f%F{134}]%f"
+      badge="%F{134}[coset:%f%F{cyan}${label}%f%F{134}]%f"
     fi
   fi
-  typeset -g PROJ_PROMPT_SEGMENT=$badge
-  case ${PROJ_PROMPT:-auto} in off|never|0) return 0 ;; esac
+  typeset -g COSET_PROMPT_SEGMENT=$badge
+  case ${COSET_PROMPT:-auto} in off|never|0) return 0 ;; esac
   if (( $+functions[dots_prompt_apply] )) && [[ ${DOTS_PROMPT:-always} != (never|0) ]]; then
     return 0
   fi
   # Forget the badge this hook added earlier, then add the current one.
-  [[ -n $_proj_prompt_badge && $PROMPT == "$_proj_prompt_badge "* ]] &&
-    PROMPT=${PROMPT#"$_proj_prompt_badge "}
-  _proj_prompt_badge=''
+  [[ -n $_coset_prompt_badge && $PROMPT == "$_coset_prompt_badge "* ]] &&
+    PROMPT=${PROMPT#"$_coset_prompt_badge "}
+  _coset_prompt_badge=''
   if [[ -n $badge ]]; then
     PROMPT="$badge $PROMPT"
-    _proj_prompt_badge=$badge
+    _coset_prompt_badge=$badge
   fi
 }
 
 autoload -Uz add-zsh-hook
-add-zsh-hook precmd _proj_setup_mamba_alias
-add-zsh-hook precmd _proj_prompt_update
+add-zsh-hook precmd _coset_setup_mamba_alias
+add-zsh-hook precmd _coset_prompt_update
 
-source "$PROJ_TOOL_ROOT/shell/completion.zsh"
+source "$COSET_TOOL_ROOT/shell/completion.zsh"

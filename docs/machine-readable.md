@@ -24,29 +24,36 @@ that uses one names it only under `library_bundles` (name, no version). When a
 suite or bundle depends on a library, the member is left out of `contains` and
 counted in `withheld`.
 
-## `proj list --json`: the environments
+## Schema history
+
+| `schema` | Change |
+|---|---|
+| 2 | The tool was renamed from `proj` to `coset`: the key `proj_version` is `coset_version` in all three documents (`coset list --json`, `coset catalog`, `coset status --json`). Nothing else changed. A consumer that must read both reads `coset_version`, and `proj_version` when `schema` is 1. |
+| 1 | The first format (written by `proj` 0.8 to 0.10.1). |
+
+## `coset list --json`: the environments
 
 ```sh
-proj list --json [--scope all|shared|private] [--under DIR]...
+coset list --json [--scope all|shared|private] [--under DIR]...
 ```
 
 It reads only the registries. It needs no Lmod, writes nothing, and creates no
 cache. `--scope shared` leaves out the invoking user's private registry (a
 program that runs as a service wants this), and each `--under DIR` keeps only
 environments whose project folder is inside `DIR`; both also filter the table
-of `proj list`. An invalid environment is counted in `skipped` and named on
+of `coset list`. An invalid environment is counted in `skipped` and named on
 stderr. A shared environment limited to a group you are not in (see
-`proj access`) is expected, so it is only counted, in `unreadable`, and never
-named; the table of `proj list` sums them up in one line on stderr.
+`coset access`) is expected, so it is only counted, in `unreadable`, and never
+named; the table of `coset list` sums them up in one line on stderr.
 
 **For a service** (for example a systemd timer), the complete command is
 
 ```sh
-proj list --json --scope shared --under /projects
+coset list --json --scope shared --under /projects
 ```
 
 with a site configuration that names the shared registry. It works with an empty
-environment: no `HOME` (not even a passwd entry), no Lmod, no `PROJ_*`
+environment: no `HOME` (not even a passwd entry), no Lmod, no `COSET_*`
 variables. It writes only to standard output (the registry, the cache and the
 home are never created or modified). It builds the whole document first, so a
 failure exits non-zero (status 2) with **nothing** on standard output and the
@@ -60,12 +67,12 @@ instead, with nothing on stderr: it is normal for gated projects, and the
 service can tell how many it cannot see.
 `--scope shared` also keeps a private environment of the same name from hiding
 a shared one. A project appears on the site only if its environment lives in
-the shared registry (`proj create ... --shared`) and its folder is under `DIR`.
+the shared registry (`coset create ... --shared`) and its folder is under `DIR`.
 
 ```json
 {
-  "schema": 1,
-  "proj_version": "0.10.1",
+  "schema": 2,
+  "coset_version": "0.10.1",
   "generated": "2026-10-27T18:00:00Z",
   "skipped": 0,
   "unreadable": 0,
@@ -104,7 +111,7 @@ the shared registry (`proj create ... --shared`) and its folder is under `DIR`.
   root), and `updated` (when the environment's metadata last changed, UTC).
 * `project_root` is the project folder the environment belongs to, as an
   absolute path with symbolic links resolved (even when the metadata, and so
-  `proj list`, shows a link). **Compare it with the resolved
+  `coset list`, shows a link). **Compare it with the resolved
   path of the project's folder** (`realpath`), because the same folder can be
   reached through several mount aliases.
 * `bundles`: the environment's modules of the `project` category, by name only.
@@ -113,15 +120,15 @@ the shared registry (`proj create ... --shared`) and its folder is under `DIR`.
 * `library_bundles`: names of library modules (any category), kept apart so a
   consumer can drop them. Versions are never printed.
 * `python` (optional): the conda-family environment linked with
-  `proj set-python-env`; the key is **absent** when none is linked. `manager` is
+  `coset set-python-env`; the key is **absent** when none is linked. `manager` is
   `micromamba`, `conda` or `mamba`. `environment` is the environment's name.
   `prefix` is its folder as an absolute path with symbolic links resolved, and
-  is present only when the metadata records a path (`proj set-python-env`
+  is present only when the metadata records a path (`coset set-python-env`
   records one for a shared environment); when the metadata holds just a name, there is no
   `prefix`, because turning a name into a folder would mean asking the manager,
   and each person's manager may answer differently. Only the metadata is
-  reported: proj does not run the manager or look inside the folder, so the
-  prefix may not exist. Everywhere else proj shows the name alone.
+  reported: coset does not run the manager or look inside the folder, so the
+  prefix may not exist. Everywhere else coset shows the name alone.
 
 ### How a project folder is marked
 
@@ -130,10 +137,10 @@ is the registry entry `<registry>/<name>/project.toml`, whose `project.root`
 points at the folder; one folder can have several environments. A consumer
 matches `project_root` against the folder it knows.
 
-## `proj catalog`: what a person may add to a login
+## `coset catalog`: what a person may add to a login
 
 ```sh
-proj catalog
+coset catalog
 ```
 
 It asks Lmod what exists (it reads modulefile text and tags, never a library
@@ -141,8 +148,8 @@ tree) and answers for the person who runs it.
 
 ```json
 {
-  "schema": 1,
-  "proj_version": "0.10.1",
+  "schema": 2,
+  "coset_version": "0.10.1",
   "generated": "2026-10-27T18:00:00Z",
   "modules": [
     {"name": "simtool", "category": "application", "versions": ["20.1", "21.1"],
@@ -160,7 +167,7 @@ tree) and answers for the person who runs it.
 ```
 
 * `modules`: every non-library module that is not a suite or bundle.
-  `category` is its proj category, or `null` when it has none.
+  `category` is its coset category, or `null` when it has none.
 * `suites`: the curated sets. The rule, in this order, for a non-library
   module: if its name starts with `suite-`, it is a suite (`kind: suite`,
   `name` is the rest of the name); otherwise, if its `Category` tag is
@@ -184,16 +191,16 @@ tree) and answers for the person who runs it.
 * `libraries_omitted`: how many library modules exist. Nothing else about them
   is reported, and libraries are not something a login loads.
 
-## `proj status --json`: a provenance record
+## `coset status --json`: a provenance record
 
 Where `list --json` describes every environment, this describes one environment
 and, on request, one checkout, so it can be stored beside a result. It never
-contains a path or a user name. The format (`schema` 1):
+contains a path or a user name. The format (`schema` 2):
 
 ```json
 {
-  "schema": 1,
-  "proj_version": "0.10.1",
+  "schema": 2,
+  "coset_version": "0.10.1",
   "generated": "2026-10-30T20:09:50Z",
   "environment": {"name": "atlas", "scope": "shared", "active": true, "copied_from": null},
   "state": "consistent",
@@ -218,7 +225,7 @@ contains a path or a user name. The format (`schema` 1):
 }
 ```
 
-- `proj status --json` describes the active environment; `--env NAME` selects
+- `coset status --json` describes the active environment; `--env NAME` selects
   another. With none, `environment` is `null` and `state` is `"no environment"`.
 - `state` is `drift` (exit status 2) or `consistent`. `drift` lists the reasons:
   modules or the Python environment not as the metadata says, a dependency
@@ -231,14 +238,14 @@ contains a path or a user name. The format (`schema` 1):
   when the environment is not active in this shell.
 - `python.environment_source` (present with `python.environment`) says where the
   Python link in use comes from: `shared` (the environment is not the caller's
-  own), `override` (the caller's own, `proj set-python-env --mine`) or `own` (an
-  environment of the caller's). The caller is whoever runs proj, so a service
+  own), `override` (the caller's own, `coset set-python-env --mine`) or `own` (an
+  environment of the caller's). The caller is whoever runs coset, so a service
   that runs as itself sees its own overrides, not a person's.
 - `python.dependencies.state` is `no-spec`, `unreadable`, `unstamped`, `current`
   or `behind`. The dependency file is named by its file name only. `by` of the
   stamp is not exported. In words: `current` is up to date, `behind` is the file
   changed since the stamp, `unstamped` is never stamped (never built from it as
-  far as proj knows), `no-spec` is no dependency file declared and `unreadable`
+  far as coset knows), `no-spec` is no dependency file declared and `unreadable`
   is one declared that cannot be read. With an override the state is still the
   shared environment's: the file describes what the shared one was built from.
 - `checkout` and `checkout_*` appear only with `--checkout PATH`. `checkout_state`
@@ -253,20 +260,20 @@ contains a path or a user name. The format (`schema` 1):
 ## Login modules and environments
 
 A login (site defaults, then a person's own choices) may already have modules
-loaded when `proj activate` runs. The order is: login, then the environment.
+loaded when `coset activate` runs. The order is: login, then the environment.
 
 * A conflict is possible: another version of a tool the login loaded, or
   another member of the same Lmod family. Lmod resolves it by swapping the
   environment's module in, silently; **inside the environment, the
   environment wins.**
-* Lmod does not remember what it replaced. proj therefore records the loaded
-  modules (`PROJ_LOGIN_MODULES`) when it activates, and on `proj deactivate`
-  (and when `proj use`/`unuse` reload the environment, or an activation fails)
+* Lmod does not remember what it replaced. coset therefore records the loaded
+  modules (`COSET_LOGIN_MODULES`) when it activates, and on `coset deactivate`
+  (and when `coset use`/`unuse` reload the environment, or an activation fails)
   it loads back any of them that the environment displaced. After deactivation
   the login's modules are exactly as they were. The record is a plain shell
   variable: it is not exported (tools and hooks never see it), it is replaced
   at each activation and dropped when the environment ends, and a login whose
-  module list is longer than 4096 characters is not remembered at all (proj
+  module list is longer than 4096 characters is not remembered at all (coset
   says so). `restore_login_modules = false` in the `[behavior]` table of the
   site or user configuration turns the whole mechanism off; the value must be
   a real boolean, and unknown `[behavior]` keys are rejected.

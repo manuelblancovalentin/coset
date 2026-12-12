@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -eu
 
-root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/proj-tests.XXXXXX")
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/coset-tests.XXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT HUP INT TERM
 
 fail() {
@@ -14,40 +14,40 @@ pass() {
   printf 'ok - %s\n' "$1"
 }
 
-bash -n "$root/bin/proj" || fail "launcher syntax"
+bash -n "$root/bin/coset" || fail "launcher syntax"
 zsh -n "$root/shell/init.zsh" || fail "Zsh adapter syntax"
 zsh -n "$root/shell/completion.zsh" || fail "Zsh completion syntax"
-zsh -n "$root/shell/completions/_proj" || fail "Zsh completion function syntax"
+zsh -n "$root/shell/completions/_coset" || fail "Zsh completion function syntax"
 zsh -n "$root/shell/core.sh" || fail "shared core syntax under Zsh"
 bash -n "$root/shell/core.sh" || fail "shared core syntax under Bash"
 bash -n "$root/shell/init.bash" || fail "Bash adapter syntax"
-bash -n "$root/shell/completions/proj.bash" || fail "Bash completion syntax"
+bash -n "$root/shell/completions/coset.bash" || fail "Bash completion syntax"
 sh -n "$root/install.sh" || fail "installer syntax"
 # The help text is an unquoted heredoc: a stray backtick would run a command.
 installer_help=$(sh "$root/install.sh" --help 2>&1)
-printf '%s\n' "$installer_help" | grep -q 'where "proj upgrade" reads it' ||
+printf '%s\n' "$installer_help" | grep -q 'where "coset upgrade" reads it' ||
   fail "installer help text was altered by command substitution"
-printf '%s\n' "$installer_help" | grep -q 'interactive `proj configmenu`' ||
+printf '%s\n' "$installer_help" | grep -q 'interactive `coset configmenu`' ||
   fail "installer help lost its literal backticks"
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$root" /usr/bin/python3 -c '
 import ast, pathlib, sys
 for path in pathlib.Path(sys.argv[1]).glob("*.py"):
     ast.parse(path.read_text(), filename=str(path))
-' "$root/proj" || fail "Python syntax"
+' "$root/coset" || fail "Python syntax"
 pass "all implementation files parse"
 
 shell_state=$(zsh -f -c '
   source "$1/shell/init.zsh"
   source "$1/shell/init.zsh"
-  _proj_setup_mamba_alias
+  _coset_setup_mamba_alias
   typeset -a matches
   typeset -a man_matches
   typeset -a data_matches
-  matches=(${(M)path:#$PROJ_BIN_DIR})
+  matches=(${(M)path:#$COSET_BIN_DIR})
   man_matches=(${(s.:.)MANPATH})
-  man_matches=(${(M)man_matches:#$PROJ_MAN_DIR})
+  man_matches=(${(M)man_matches:#$COSET_MAN_DIR})
   data_matches=(${(s.:.)XDG_DATA_DIRS})
-  data_matches=(${(M)data_matches:#$PROJ_DATA_DIR})
+  data_matches=(${(M)data_matches:#$COSET_DATA_DIR})
   print -r -- \
     "${#matches} ${#man_matches} ${#data_matches} $(( $+aliases[mamba] ))"
 ' zsh "$root")
@@ -57,51 +57,51 @@ bash_state=$(bash --norc --noprofile -c '
   . "$1/shell/init.bash"
   . "$1/shell/init.bash"
   micromamba() { :; }
-  _proj_setup_mamba_alias
+  _coset_setup_mamba_alias
   count() { printf "%s\n" "$2" | tr : "\n" | grep -cx -- "$1"; }
-  printf "%s %s %s %s %s %s\n" "$(count "$PROJ_BIN_DIR" "$PATH")" \
-    "$(count "$PROJ_MAN_DIR" "$MANPATH")" "$(count "$PROJ_DATA_DIR" "$XDG_DATA_DIRS")" \
+  printf "%s %s %s %s %s %s\n" "$(count "$COSET_BIN_DIR" "$PATH")" \
+    "$(count "$COSET_MAN_DIR" "$MANPATH")" "$(count "$COSET_DATA_DIR" "$XDG_DATA_DIRS")" \
     "$(alias mamba >/dev/null 2>&1 && echo 1 || echo 0)" \
-    "$(complete -p proj | grep -c _proj_complete)" "${PROJ_ACTIVE-none}"
+    "$(complete -p coset | grep -c _coset_complete)" "${COSET_ACTIVE-none}"
 ' bash "$root")
 [ "$bash_state" = '1 1 1 1 1 none' ] ||
   fail "idempotent Bash PATH, MANPATH, XDG data, alias, completion: $bash_state"
 pass "shell initialization is idempotent and provides command integration"
 
 zsh -f -c '
-  unset PROJ_ACTIVE PROJ_MODULE
+  unset COSET_ACTIVE COSET_MODULE
   source "$1/shell/init.zsh"
-  [[ -z ${PROJ_ACTIVE-} && -z ${PROJ_MODULE-} ]]
+  [[ -z ${COSET_ACTIVE-} && -z ${COSET_MODULE-} ]]
 ' zsh "$root" || fail "implicit project activation"
 pass "shell initialization never activates a project environment"
 
-completion_projects=$(PROJ_HOME="$tmp/completion-home" \
-  "$root/bin/proj" _complete projects)
+completion_projects=$(COSET_HOME="$tmp/completion-home" \
+  "$root/bin/coset" _complete projects)
 [ -z "$completion_projects" ] || fail "unexpected completion fixture projects"
 completion_state=$(zsh -f -c '
   source "$1/shell/init.zsh"
   autoload -Uz compinit
   compinit -d "$2/zcompdump"
-  print -r -- "${_comps[proj]-}"
+  print -r -- "${_comps[coset]-}"
 ' zsh "$root" "$tmp")
-[ "$completion_state" = _proj ] || fail "late completion registration"
+[ "$completion_state" = _coset ] || fail "late completion registration"
 completion_state=$(zsh -f -c '
   autoload -Uz compinit
   compinit -d "$2/zcompdump-early"
   source "$1/shell/init.zsh"
-  print -r -- "${_comps[proj]-}"
+  print -r -- "${_comps[coset]-}"
 ' zsh "$root" "$tmp")
-[ "$completion_state" = _proj ] || fail "early completion registration"
+[ "$completion_state" = _coset ] || fail "early completion registration"
 pass "native completion registers without startup-time project discovery"
 
-# The everyday commands win a shared prefix: "proj ac<Tab>" must reach activate
+# The everyday commands win a shared prefix: "coset ac<Tab>" must reach activate
 # even though access (and avail, for "a") share the prefix.
 bash_command_completion() {
   bash -c '
-    source "$1/shell/completions/proj.bash"
-    _proj_cli() { :; }
-    COMP_WORDS=(proj "$2"); COMP_CWORD=1
-    _proj_complete
+    source "$1/shell/completions/coset.bash"
+    _coset_cli() { :; }
+    COMP_WORDS=(coset "$2"); COMP_CWORD=1
+    _coset_complete
     echo "${COMPREPLY[*]}"
   ' bash "$root" "$1"
 }
@@ -115,8 +115,8 @@ zsh_command_completion() {
       done
       print
     }
-    run() { source "$1/shell/completions/_proj" }
-    words=(proj "$2"); CURRENT=2; PREFIX=$2
+    run() { source "$1/shell/completions/_coset" }
+    words=(coset "$2"); CURRENT=2; PREFIX=$2
     run "$1" "$2"
   ' zsh "$root" "$1" | sed 's/ *$//'
 }
@@ -126,7 +126,7 @@ for shell_kind in bash zsh; do
     typed=${case_%%:*}; expected=${case_#*:}
     got=$(${shell_kind}_command_completion "$typed")
     [ "$got" = "$expected" ] ||
-      fail "$shell_kind completion of 'proj $typed': got '$got', expected '$expected'"
+      fail "$shell_kind completion of 'coset $typed': got '$got', expected '$expected'"
   done
   all=$(${shell_kind}_command_completion "")
   for name in activate access avail share unshare remove; do
@@ -134,7 +134,7 @@ for shell_kind in bash zsh; do
       fail "$shell_kind completion of an empty prefix lacks $name"
   done
 done
-pass "proj a<Tab> and proj ac<Tab> complete activate in Bash and Zsh"
+pass "coset a<Tab> and coset ac<Tab> complete activate in Bash and Zsh"
 
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$root" \
   /usr/bin/python3 -m unittest discover -s "$root/tests" -p 'test_*.py' \
@@ -142,10 +142,10 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$root" \
 pass "metadata, discovery, and modulefile unit tests"
 
 managed_root="$tmp/work/atlas"
-managed_home="$tmp/proj-home"
+managed_home="$tmp/coset-home"
 mkdir -p "$managed_root"
-PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" \
-  "$root/bin/proj" create atlas --root "$managed_root" >"$tmp/create-output" ||
+COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" \
+  "$root/bin/coset" create atlas --root "$managed_root" >"$tmp/create-output" ||
   fail "managed project creation"
 managed_metadata="$managed_home/envs/atlas/project.toml"
 [ -f "$managed_metadata" ] || fail "managed metadata path"
@@ -153,44 +153,44 @@ grep -q "Metadata and configuration present at $managed_metadata" "$tmp/create-o
   fail "creation confirmation"
 grep -q '^# description = ' "$managed_metadata" ||
   fail "commented starter fields"
-PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" PROJ_ACTIVE=atlas \
-  "$root/bin/proj" config project.description="Atlas development" >/dev/null ||
+COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" COSET_ACTIVE=atlas \
+  "$root/bin/coset" config project.description="Atlas development" >/dev/null ||
   fail "active-project config write"
-[ "$(PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" \
-  PROJ_ACTIVE=atlas "$root/bin/proj" config project.description)" = \
+[ "$(COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" \
+  COSET_ACTIVE=atlas "$root/bin/coset" config project.description)" = \
   "Atlas development" ] || fail "active-project config read"
-PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" PROJ_ACTIVE=atlas \
-  "$root/bin/proj" module add compiler gcc/14 >/dev/null ||
+COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" COSET_ACTIVE=atlas \
+  "$root/bin/coset" module add compiler gcc/14 >/dev/null ||
   fail "module helper"
-PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" PROJ_ACTIVE=atlas \
-  "$root/bin/proj" info | grep -q 'Atlas development' ||
+COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" COSET_ACTIVE=atlas \
+  "$root/bin/coset" info | grep -q 'Atlas development' ||
   fail "active environment info"
-PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" \
-  "$root/bin/proj" info --env atlas | grep -q 'gcc/14' ||
+COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" \
+  "$root/bin/coset" info --env atlas | grep -q 'gcc/14' ||
   fail "named environment info"
-PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" \
-  "$root/bin/proj" config --env atlas project.description | \
+COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" \
+  "$root/bin/coset" config --env atlas project.description | \
   grep -q '^Atlas development$' || fail "canonical environment selector"
-PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" \
-  "$root/bin/proj" config --env atlas environment.UNSET_ME=value >/dev/null ||
+COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" \
+  "$root/bin/coset" config --env atlas environment.UNSET_ME=value >/dev/null ||
   fail "config sets a variable to remove"
-PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" \
-  "$root/bin/proj" config --env atlas --unset environment.UNSET_ME >/dev/null ||
+COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" \
+  "$root/bin/coset" config --env atlas --unset environment.UNSET_ME >/dev/null ||
   fail "config --unset removes a variable"
-if PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" \
-  "$root/bin/proj" config --env atlas environment.UNSET_ME 2>/dev/null; then
+if COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" \
+  "$root/bin/coset" config --env atlas environment.UNSET_ME 2>/dev/null; then
   fail "config --unset left the variable behind"
 fi
-if PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" \
-  "$root/bin/proj" config --env atlas --unset project.root 2>/dev/null; then
+if COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" \
+  "$root/bin/coset" config --env atlas --unset project.root 2>/dev/null; then
   fail "config --unset removed the required root"
 fi
-pass "proj config --unset removes a key and keeps the required ones"
-PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" \
-  "$root/bin/proj" env show atlas | grep -q 'Gcc/14' &&
+pass "coset config --unset removes a key and keeps the required ones"
+COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" \
+  "$root/bin/coset" env show atlas | grep -q 'Gcc/14' &&
   fail "unexpected output normalization"
-PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" \
-  "$root/bin/proj" env show atlas | grep -q 'gcc/14' ||
+COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" \
+  "$root/bin/coset" env show atlas | grep -q 'gcc/14' ||
   fail "module helper persisted metadata"
 
 fake_bin="$tmp/fake-bin"
@@ -200,36 +200,36 @@ cat >"$fake_bin/micromamba" <<EOF
 printf '%s\n' '{"envs":["/opt/mamba","/opt/mamba/envs/atlas","/opt/mamba/envs/tools"]}'
 EOF
 chmod +x "$fake_bin/micromamba"
-python_envs=$(MAMBA_EXE="$fake_bin/micromamba" PATH="$fake_bin:$PATH" PROJ_HOME="$managed_home" \
-  "$root/bin/proj" python-env list | tr '\n' ' ')
+python_envs=$(MAMBA_EXE="$fake_bin/micromamba" PATH="$fake_bin:$PATH" COSET_HOME="$managed_home" \
+  "$root/bin/coset" python-env list | tr '\n' ' ')
 [ "$python_envs" = "atlas base tools " ] ||
   fail "micromamba environment discovery: $python_envs"
-MAMBA_EXE="$fake_bin/micromamba" PATH="$fake_bin:$PATH" PROJ_HOME="$managed_home" PROJ_ACTIVE=atlas \
-  "$root/bin/proj" set-python-env base >/dev/null ||
+MAMBA_EXE="$fake_bin/micromamba" PATH="$fake_bin:$PATH" COSET_HOME="$managed_home" COSET_ACTIVE=atlas \
+  "$root/bin/coset" set-python-env base >/dev/null ||
   fail "root prefix links as base"
 grep -q '^environment = "base"$' "$managed_metadata" ||
   fail "base environment persisted"
-MAMBA_EXE="$fake_bin/micromamba" PATH="$fake_bin:$PATH" PROJ_HOME="$managed_home" PROJ_ACTIVE=atlas \
-  "$root/bin/proj" set-python-env atlas >/dev/null ||
+MAMBA_EXE="$fake_bin/micromamba" PATH="$fake_bin:$PATH" COSET_HOME="$managed_home" COSET_ACTIVE=atlas \
+  "$root/bin/coset" set-python-env atlas >/dev/null ||
   fail "Python environment helper"
 grep -q '^environment = "atlas"$' "$managed_metadata" ||
   fail "Python environment persisted"
 pass "create and active-project configuration workflow"
 
-# A site profile can draw `proj info` by defining _proj_render_info after the
+# A site profile can draw `coset info` by defining _coset_render_info after the
 # adapter; the Zsh adapter falls back to a plain table without dots.
-rendered=$(PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" \
+rendered=$(COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" \
   bash --norc --noprofile -c '
     . "$1/shell/init.bash"
-    _proj_render_info() { printf "site:%s:%s=%s\n" "$1" "$2" "$3"; }
-    proj info --env atlas
+    _coset_render_info() { printf "site:%s:%s=%s\n" "$1" "$2" "$3"; }
+    coset info --env atlas
   ' bash "$root")
 [ "$rendered" = 'site:atlas:Description=Atlas development' ] ||
-  fail "site renderer for proj info: $rendered"
-PROJ_HOME="$managed_home" PROJ_CACHE_HOME="$tmp/managed-cache" \
-  zsh -f -c 'source "$1/shell/init.zsh"; proj info --env atlas' zsh "$root" |
+  fail "site renderer for coset info: $rendered"
+COSET_HOME="$managed_home" COSET_CACHE_HOME="$tmp/managed-cache" \
+  zsh -f -c 'source "$1/shell/init.zsh"; coset info --env atlas' zsh "$root" |
   grep -q '^Description  *Atlas development$' || fail "Zsh info fallback without dots"
-pass "proj info uses a site renderer when one is defined"
+pass "coset info uses a site renderer when one is defined"
 
 project_root="$tmp/projects/demo"
 mkdir -p "$project_root"
@@ -266,37 +266,37 @@ startup = []
 shutdown = []
 EOF
 
-PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" \
-  "$root/bin/proj" list | grep -q demo || fail "project listing"
-PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" \
-  "$root/bin/proj" env show demo | grep -q 'project/demo' ||
+COSET_PROJECT_ROOTS="$tmp/projects" COSET_CACHE_HOME="$tmp/cache" \
+  "$root/bin/coset" list | grep -q demo || fail "project listing"
+COSET_PROJECT_ROOTS="$tmp/projects" COSET_CACHE_HOME="$tmp/cache" \
+  "$root/bin/coset" env show demo | grep -q 'project/demo' ||
   fail "effective environment display"
 pass "CLI discovers and materializes project environments"
 
-if PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" \
-  "$root/bin/proj" activate demo >/dev/null 2>&1; then
+if COSET_PROJECT_ROOTS="$tmp/projects" COSET_CACHE_HOME="$tmp/cache" \
+  "$root/bin/coset" activate demo >/dev/null 2>&1; then
   fail "executable activation bypassed shell adapter"
 fi
 pass "mutating commands require the shell adapter"
 
-PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" \
+COSET_PROJECT_ROOTS="$tmp/projects" COSET_CACHE_HOME="$tmp/cache" \
   zsh -f -c '
     fixture_root=$2
     module() {
       case $1 in
         use|unuse) return 0 ;;
         load)
-          export PROJ_ACTIVE=demo
-          export PROJ_ROOT=$fixture_root
-          export PROJ_METADATA="$PROJ_ROOT/project.toml"
-          export PROJ_MODULE=$2
-          export PROJ_MAMBA_ENV=demo
+          export COSET_ACTIVE=demo
+          export COSET_ROOT=$fixture_root
+          export COSET_METADATA="$COSET_ROOT/project.toml"
+          export COSET_MODULE=$2
+          export COSET_MAMBA_ENV=demo
           export DEMO_ACTIVE=yes
           export LOADEDMODULES=$2
           ;;
         unload)
-          unset PROJ_ACTIVE PROJ_ROOT PROJ_METADATA PROJ_MODULE
-          unset PROJ_MAMBA_ENV DEMO_ACTIVE LOADEDMODULES
+          unset COSET_ACTIVE COSET_ROOT COSET_METADATA COSET_MODULE
+          unset COSET_MAMBA_ENV DEMO_ACTIVE LOADEDMODULES
           ;;
       esac
     }
@@ -313,29 +313,29 @@ PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" \
       esac
     }
     source "$1/shell/init.zsh"
-    _proj_setup_mamba_alias
+    _coset_setup_mamba_alias
     (( $+aliases[mamba] )) || exit 10
     start=$PWD
-    proj activate demo || exit 11
-    [[ $PROJ_ACTIVE == demo && $PWD == "$2" && $DEMO_ACTIVE == yes ]] || exit 12
-    [[ $(proj current) == demo ]] || exit 13
-    proj deactivate || exit 14
-    [[ -z ${PROJ_ACTIVE-} && $PWD == $start && ${CONDA_SHLVL:-0} == 0 ]] || exit 15
+    coset activate demo || exit 11
+    [[ $COSET_ACTIVE == demo && $PWD == "$2" && $DEMO_ACTIVE == yes ]] || exit 12
+    [[ $(coset current) == demo ]] || exit 13
+    coset deactivate || exit 14
+    [[ -z ${COSET_ACTIVE-} && $PWD == $start && ${CONDA_SHLVL:-0} == 0 ]] || exit 15
   ' zsh "$root" "$project_root" || fail "transactional shell lifecycle"
 pass "activation and deactivation mutate and restore the parent Zsh"
 
-PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" \
+COSET_PROJECT_ROOTS="$tmp/projects" COSET_CACHE_HOME="$tmp/cache" \
   bash --norc --noprofile -c '
     fixture_root=$2
     module() {
       case $1 in
         use|unuse) return 0 ;;
         load)
-          export PROJ_ACTIVE=demo PROJ_ROOT=$fixture_root PROJ_MODULE=$2
-          export PROJ_MAMBA_ENV=demo DEMO_ACTIVE=yes LOADEDMODULES=$2
+          export COSET_ACTIVE=demo COSET_ROOT=$fixture_root COSET_MODULE=$2
+          export COSET_MAMBA_ENV=demo DEMO_ACTIVE=yes LOADEDMODULES=$2
           ;;
         unload)
-          unset PROJ_ACTIVE PROJ_ROOT PROJ_MODULE PROJ_MAMBA_ENV DEMO_ACTIVE LOADEDMODULES
+          unset COSET_ACTIVE COSET_ROOT COSET_MODULE COSET_MAMBA_ENV DEMO_ACTIVE LOADEDMODULES
           ;;
       esac
     }
@@ -349,11 +349,11 @@ PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" \
     }
     . "$1/shell/init.bash"
     start=$PWD
-    proj activate demo >/dev/null || exit 11
-    [[ $PROJ_ACTIVE == demo && $PWD == "$2" && $DEMO_ACTIVE == yes ]] || exit 12
-    [[ $(proj current) == demo ]] || exit 13
-    proj deactivate >/dev/null || exit 14
-    [[ -z ${PROJ_ACTIVE-} && $PWD == "$start" && ${CONDA_SHLVL:-0} == 0 ]] || exit 15
+    coset activate demo >/dev/null || exit 11
+    [[ $COSET_ACTIVE == demo && $PWD == "$2" && $DEMO_ACTIVE == yes ]] || exit 12
+    [[ $(coset current) == demo ]] || exit 13
+    coset deactivate >/dev/null || exit 14
+    [[ -z ${COSET_ACTIVE-} && $PWD == "$start" && ${CONDA_SHLVL:-0} == 0 ]] || exit 15
   ' bash "$root" "$project_root" || fail "transactional Bash lifecycle"
 pass "activation and deactivation mutate and restore the parent Bash"
 
@@ -376,7 +376,7 @@ EOF
 }
 for swap_shell in bash zsh; do
   write_swap swap-a
-  PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" PROJ_HOME="$tmp/swap-home" \
+  COSET_PROJECT_ROOTS="$tmp/projects" COSET_CACHE_HOME="$tmp/cache" COSET_HOME="$tmp/swap-home" \
     SWAP_DOC="$swap_root/project.toml" SWAP_ROOT="$swap_root" SWAP_OUT="$tmp/swap-out" \
     "$swap_shell" -f -c '
       [ -n "${BASH_VERSION-}" ] && set +o posix
@@ -386,9 +386,9 @@ for swap_shell in bash zsh; do
         case $1 in
           use|unuse) return 0 ;;
           load)
-            export PROJ_ACTIVE=swap PROJ_ROOT=$SWAP_ROOT PROJ_MODULE=$2 LOADEDMODULES=$2
-            export PROJ_MAMBA_ENV=$(env_of_document) PROJ_PYTHON_MANAGER=micromamba ;;
-          unload) unset PROJ_ACTIVE PROJ_ROOT PROJ_MODULE PROJ_MAMBA_ENV PROJ_PYTHON_MANAGER LOADEDMODULES ;;
+            export COSET_ACTIVE=swap COSET_ROOT=$SWAP_ROOT COSET_MODULE=$2 LOADEDMODULES=$2
+            export COSET_MAMBA_ENV=$(env_of_document) COSET_PYTHON_MANAGER=micromamba ;;
+          unload) unset COSET_ACTIVE COSET_ROOT COSET_MODULE COSET_MAMBA_ENV COSET_PYTHON_MANAGER LOADEDMODULES ;;
         esac
       }
       micromamba() {
@@ -402,52 +402,52 @@ for swap_shell in bash zsh; do
       start=$PWD
 
       # 1. changed under the shell: status says so, deactivate works and says why
-      proj activate swap >/dev/null 2>&1 || exit 11
+      coset activate swap >/dev/null 2>&1 || exit 11
       check 1 "$CONDA_DEFAULT_ENV" swap-a
       swap swap-b
-      status_out=$(proj status 2>&1); code=$?
+      status_out=$(coset status 2>&1); code=$?
       check 2 "$code" 2
       case $status_out in *"uses the previous Python environment (swap-a; the project now has swap-b)"*) ;; *) echo "status: $status_out" >&2; exit 1 ;; esac
       case $status_out in *"Python environment is"*) echo "status called it a hand edit: $status_out" >&2; exit 1 ;; esac
-      proj deactivate >"$SWAP_OUT" 2>&1; code=$?
+      coset deactivate >"$SWAP_OUT" 2>&1; code=$?
       out=$(cat "$SWAP_OUT")
-      check 4 "$code/${PROJ_ACTIVE-unset}/${CONDA_SHLVL:-0}/${CONDA_DEFAULT_ENV-unset}/$PWD" "0/unset/0/unset/$start"
-      case $out in *"was changed after this shell activated it (it was swap-a, it is now swap-b)"*"proj activate swap"*) ;; *) echo "deactivate: $out" >&2; exit 1 ;; esac
+      check 4 "$code/${COSET_ACTIVE-unset}/${CONDA_SHLVL:-0}/${CONDA_DEFAULT_ENV-unset}/$PWD" "0/unset/0/unset/$start"
+      case $out in *"was changed after this shell activated it (it was swap-a, it is now swap-b)"*"coset activate swap"*) ;; *) echo "deactivate: $out" >&2; exit 1 ;; esac
 
       # 2. activate again in a shell with the old record: it switches
-      swap swap-a; proj activate swap >/dev/null 2>&1 || exit 12
+      swap swap-a; coset activate swap >/dev/null 2>&1 || exit 12
       swap swap-b
-      proj activate swap >"$SWAP_OUT" 2>&1 || { cat "$SWAP_OUT" >&2; exit 13; }
-      check 5 "$CONDA_DEFAULT_ENV/${CONDA_SHLVL:-0}/${PROJ_MAMBA_ENV-}" "swap-b/1/swap-b"
+      coset activate swap >"$SWAP_OUT" 2>&1 || { cat "$SWAP_OUT" >&2; exit 13; }
+      check 5 "$CONDA_DEFAULT_ENV/${CONDA_SHLVL:-0}/${COSET_MAMBA_ENV-}" "swap-b/1/swap-b"
       case $(cat "$SWAP_OUT") in *"switching to the new one"*) ;; *) cat "$SWAP_OUT" >&2; exit 1 ;; esac
       check 6 "$PWD" "$SWAP_ROOT"
-      proj deactivate >/dev/null 2>&1
-      check 7 "${PROJ_ACTIVE-unset}/$PWD" "unset/$start"
+      coset deactivate >/dev/null 2>&1
+      check 7 "${COSET_ACTIVE-unset}/$PWD" "unset/$start"
 
       # 3. an unchanged project is still "already active", and reload is explicit
-      proj activate swap >/dev/null 2>&1
-      proj activate swap >/dev/null 2>&1 && exit 14
+      coset activate swap >/dev/null 2>&1
+      coset activate swap >/dev/null 2>&1 && exit 14
       swap swap-c
-      proj reload >/dev/null 2>&1 || exit 15
+      coset reload >/dev/null 2>&1 || exit 15
       check 8 "$CONDA_DEFAULT_ENV/${CONDA_SHLVL:-0}/$PWD" "swap-c/1/$SWAP_ROOT"
-      proj deactivate >/dev/null 2>&1
-      check 9 "${PROJ_ACTIVE-unset}/$PWD" "unset/$start"
-      proj reload >/dev/null 2>&1 && exit 16
+      coset deactivate >/dev/null 2>&1
+      check 9 "${COSET_ACTIVE-unset}/$PWD" "unset/$start"
+      coset reload >/dev/null 2>&1 && exit 16
 
       # 4. a hand edit is refused with the difference and the way out; --force leaves
-      proj activate swap >/dev/null 2>&1
+      coset activate swap >/dev/null 2>&1
       micromamba deactivate; micromamba activate other
-      proj deactivate >"$SWAP_OUT" 2>&1; code=$?
-      check 10 "$code/${PROJ_ACTIVE-unset}" "2/swap"
-      case $(cat "$SWAP_OUT") in *"this shell has other active, expected swap-c"*"proj deactivate --force"*) ;; *) cat "$SWAP_OUT" >&2; exit 1 ;; esac
-      proj deactivate --force >/dev/null 2>&1 || exit 17
-      check 11 "${PROJ_ACTIVE-unset}/${CONDA_DEFAULT_ENV-unset}/$PWD" "unset/other/$start"
+      coset deactivate >"$SWAP_OUT" 2>&1; code=$?
+      check 10 "$code/${COSET_ACTIVE-unset}" "2/swap"
+      case $(cat "$SWAP_OUT") in *"this shell has other active, expected swap-c"*"coset deactivate --force"*) ;; *) cat "$SWAP_OUT" >&2; exit 1 ;; esac
+      coset deactivate --force >/dev/null 2>&1 || exit 17
+      check 11 "${COSET_ACTIVE-unset}/${CONDA_DEFAULT_ENV-unset}/$PWD" "unset/other/$start"
     ' "$swap_shell" "$root" || fail "$swap_shell project changed under an active shell"
 done
 rm -rf "$swap_root"
 pass "a shell can leave, reload and report a project whose Python record changed; a hand edit is refused"
 
-# activate_directory: where `proj activate` leaves the shell, per person and per project.
+# activate_directory: where `coset activate` leaves the shell, per person and per project.
 dir_root="$tmp/projects/landing"
 mkdir -p "$dir_root/$(id -un)"
 cat > "$dir_root/project.toml" <<EOF
@@ -472,34 +472,34 @@ for dir_shell in bash zsh; do
     rm -rf "$tmp/landing-config/projects"
     if [ "$dir_name" = mine ]; then
       # Your own override for this environment beats the global key.
-      PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" PROJ_HOME="$tmp/landing-home" \
-        PROJ_CONFIG="$tmp/landing-config/config.toml" PROJ_SITE_CONFIG="$tmp/none.toml" \
-        "$root/bin/proj" config --env landing --mine 'behavior.activate_directory=${project.root}/${user}' \
-        >/dev/null || fail "proj config --mine behavior.activate_directory"
+      COSET_PROJECT_ROOTS="$tmp/projects" COSET_CACHE_HOME="$tmp/cache" COSET_HOME="$tmp/landing-home" \
+        COSET_CONFIG="$tmp/landing-config/config.toml" COSET_SITE_CONFIG="$tmp/none.toml" \
+        "$root/bin/coset" config --env landing --mine 'behavior.activate_directory=${project.root}/${user}' \
+        >/dev/null || fail "coset config --mine behavior.activate_directory"
     fi
-    PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" PROJ_HOME="$tmp/landing-home" \
-      PROJ_CONFIG="$tmp/landing-config/config.toml" PROJ_SITE_CONFIG="$tmp/none.toml" \
+    COSET_PROJECT_ROOTS="$tmp/projects" COSET_CACHE_HOME="$tmp/cache" COSET_HOME="$tmp/landing-home" \
+      COSET_CONFIG="$tmp/landing-config/config.toml" COSET_SITE_CONFIG="$tmp/none.toml" \
       "$dir_shell" -f -c '
         [ -n "${BASH_VERSION-}" ] && set +o posix
         module() {
           case $1 in
-            load) export PROJ_ACTIVE=landing PROJ_MODULE=$2 LOADEDMODULES=$2 ;;
-            unload) unset PROJ_ACTIVE PROJ_MODULE LOADEDMODULES ;;
+            load) export COSET_ACTIVE=landing COSET_MODULE=$2 LOADEDMODULES=$2 ;;
+            unload) unset COSET_ACTIVE COSET_MODULE LOADEDMODULES ;;
           esac
         }
         if [ -n "${BASH_VERSION-}" ]; then . "$1/shell/init.bash"; else source "$1/shell/init.zsh"; fi
         start=$PWD
-        proj activate landing >/dev/null 2>&1 || exit 11
+        coset activate landing >/dev/null 2>&1 || exit 11
         want=$2; [ "$want" = STAY ] && want=$start
         [ "$PWD" = "$want" ] || { echo "landed in $PWD, wanted $want" >&2; exit 12; }
-        proj deactivate >/dev/null 2>&1 || exit 13
+        coset deactivate >/dev/null 2>&1 || exit 13
         [ "$PWD" = "$start" ] || { echo "deactivated into $PWD, wanted $start" >&2; exit 14; }
       ' "$dir_shell" "$root" "$dir_expect" 2>"$tmp/landing-err" ||
       fail "$dir_shell activate_directory case '$dir_name': $(cat "$tmp/landing-err")"
   done
 done
 rm -rf "$dir_root"
-pass "proj activate lands in the person's activate_directory (global or --mine), falls back to the root, and change_directory = false wins"
+pass "coset activate lands in the person's activate_directory (global or --mine), falls back to the root, and change_directory = false wins"
 
 forge_root="$tmp/projects/forge"
 mkdir -p "$forge_root"
@@ -515,13 +515,13 @@ manager = "mamba"
 environment = "ml"
 EOF
 for forge_shell in bash zsh; do
-  PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" \
+  COSET_PROJECT_ROOTS="$tmp/projects" COSET_CACHE_HOME="$tmp/cache" \
     "$forge_shell" -f -c '
       [ -n "${BASH_VERSION-}" ] && set +o posix
       module() {
         case $1 in
-          load) export PROJ_ACTIVE=forge LOADEDMODULES=$2 ;;
-          unload) unset PROJ_ACTIVE LOADEDMODULES ;;
+          load) export COSET_ACTIVE=forge LOADEDMODULES=$2 ;;
+          unload) unset COSET_ACTIVE LOADEDMODULES ;;
         esac
       }
       # Miniforge without `mamba shell init`: only conda is a shell function.
@@ -534,9 +534,9 @@ for forge_shell in bash zsh; do
         esac
       }
       if [ -n "${BASH_VERSION-}" ]; then . "$1/shell/init.bash"; else source "$1/shell/init.zsh"; fi
-      proj activate forge >/dev/null || exit 31
+      coset activate forge >/dev/null || exit 31
       [ "${CONDA_DEFAULT_ENV-}" = ml ] || exit 32
-      proj deactivate >/dev/null || exit 33
+      coset deactivate >/dev/null || exit 33
       [ -z "${CONDA_DEFAULT_ENV-}" ] && [ "${CONDA_SHLVL:-0}" = 0 ] || exit 34
     ' "$forge_shell" "$root" || fail "$forge_shell conda-family activation"
 done
@@ -547,10 +547,10 @@ printf '#!/bin/sh\necho %s\n' "'{\"envs\":[\"$tmp/forge\",\"$tmp/forge/envs/ml\"
   >"$tmp/forge/condabin/conda"
 chmod +x "$tmp/forge/condabin/conda"
 [ "$(env -u MAMBA_ROOT_PREFIX CONDA_EXE="$tmp/forge/condabin/conda" \
-  "$root/bin/proj" python-env list --manager conda | tr '\n' ' ')" = 'base ml ' ] ||
+  "$root/bin/coset" python-env list --manager conda | tr '\n' ' ')" = 'base ml ' ] ||
   fail "conda environment discovery"
-PROJ_HOME="$tmp/conda-home" PROJ_PYTHON_MANAGER=conda \
-  "$root/bin/proj" create starter --root "$tmp/forge" >/dev/null || fail "conda starter"
+COSET_HOME="$tmp/conda-home" COSET_PYTHON_MANAGER=conda \
+  "$root/bin/coset" create starter --root "$tmp/forge" >/dev/null || fail "conda starter"
 grep -q '^manager = "conda"$' "$tmp/conda-home/envs/starter/project.toml" ||
   fail "configured default Python manager"
 
@@ -559,7 +559,7 @@ printf '#!/bin/sh\n' >"$tmp/real-mamba/mamba" && chmod +x "$tmp/real-mamba/mamba
 PATH="$tmp/real-mamba:$PATH" bash --norc --noprofile -c '
   micromamba() { :; }
   . "$1/shell/init.bash"
-  _proj_setup_mamba_alias
+  _coset_setup_mamba_alias
   ! alias mamba >/dev/null 2>&1
 ' bash "$root" || fail "mamba alias shadowed an installed mamba"
 pass "conda and mamba environments activate through the configured manager"
@@ -586,62 +586,65 @@ startup = [["/usr/bin/false"]]
 shutdown = []
 EOF
 
-PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" \
+COSET_PROJECT_ROOTS="$tmp/projects" COSET_CACHE_HOME="$tmp/cache" \
   zsh -f -c '
     fixture_root=$2
     module() {
       case $1 in
         use|unuse) return 0 ;;
         load)
-          export PROJ_ACTIVE=failing
-          export PROJ_ROOT=$fixture_root
-          export PROJ_METADATA="$PROJ_ROOT/project.toml"
-          export PROJ_MODULE=$2
+          export COSET_ACTIVE=failing
+          export COSET_ROOT=$fixture_root
+          export COSET_METADATA="$COSET_ROOT/project.toml"
+          export COSET_MODULE=$2
           export LOADEDMODULES=$2
           ;;
         unload)
-          unset PROJ_ACTIVE PROJ_ROOT PROJ_METADATA PROJ_MODULE LOADEDMODULES
+          unset COSET_ACTIVE COSET_ROOT COSET_METADATA COSET_MODULE LOADEDMODULES
           ;;
       esac
     }
     source "$1/shell/init.zsh"
     start=$PWD
-    if proj activate failing >/dev/null 2>&1; then
+    if coset activate failing >/dev/null 2>&1; then
       exit 20
     fi
-    [[ -z ${PROJ_ACTIVE-} && $PWD == $start ]] || exit 21
+    [[ -z ${COSET_ACTIVE-} && $PWD == $start ]] || exit 21
   ' zsh "$root" "$failing_root" || fail "activation rollback"
 pass "failed startup hooks roll back shell state"
 
 layout="$tmp/layout"
 mkdir -p "$layout/bin"
-PROJ_GLOBAL_BIN="$layout/bin" PROJ_GLOBAL_MAN="$layout/share/man" \
-  PROJ_GLOBAL_TLDR="$layout/share/tldr" \
-  "$root/bin/proj" install >/dev/null
-PROJ_GLOBAL_BIN="$layout/bin" PROJ_GLOBAL_MAN="$layout/share/man" \
-  PROJ_GLOBAL_TLDR="$layout/share/tldr" \
-  "$root/bin/proj" install >/dev/null
-[ "$(readlink "$layout/bin/proj")" = '../proj/bin/proj' ] ||
+COSET_GLOBAL_BIN="$layout/bin" COSET_GLOBAL_MAN="$layout/share/man" \
+  COSET_GLOBAL_TLDR="$layout/share/tldr" \
+  "$root/bin/coset" install >/dev/null
+COSET_GLOBAL_BIN="$layout/bin" COSET_GLOBAL_MAN="$layout/share/man" \
+  COSET_GLOBAL_TLDR="$layout/share/tldr" \
+  "$root/bin/coset" install >/dev/null
+relative() { /usr/bin/python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$@"; }
+[ "$(readlink "$layout/bin/coset")" = "$(relative "$root/bin/coset" "$layout/bin")" ] ||
   fail "relative global link"
-[ "$(readlink "$layout/share/man/man1/proj.1")" = \
-  '../../../proj/share/man/man1/proj.1' ] || fail "relative manual link"
-[ "$(readlink "$layout/share/tldr/pages/common/proj.md")" = \
-  '../../../../proj/share/tldr/pages/common/proj.md' ] ||
+[ "$(readlink "$layout/share/man/man1/coset.1")" = \
+  "$(relative "$root/share/man/man1/coset.1" "$layout/share/man/man1")" ] || fail "relative manual link"
+[ "$(readlink "$layout/share/tldr/pages/common/coset.md")" = \
+  "$(relative "$root/share/tldr/pages/common/coset.md" "$layout/share/tldr/pages/common")" ] ||
   fail "relative TLDR link"
-ln -s "$root" "$layout/proj"
-PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" \
-  "$layout/bin/proj" list >/dev/null || fail "symlink-aware launcher"
-MANPATH="$layout/share/man" man -w proj | grep -q "$root/share/man/man1/proj.1" ||
+COSET_PROJECT_ROOTS="$tmp/projects" COSET_CACHE_HOME="$tmp/cache" \
+  "$layout/bin/coset" list >/dev/null || fail "symlink-aware launcher"
+MANPATH="$layout/share/man" man -w coset | grep -q "$root/share/man/man1/coset.1" ||
   fail "manual lookup"
-MANPATH="$layout/share/man" man proj | col -b | grep -q \
-  'manage project development environments with Lmod' || fail "manual rendering"
-XDG_DATA_DIRS="$layout/share" TLDR_NETWORK_ENABLED=0 tldr proj | grep -q \
-  'Register the current directory as a project' || fail "TLDR rendering"
+MANPATH="$layout/share/man" man coset | col -b | grep -q \
+  'declarative working contexts for scientific computing' || fail "manual rendering"
+# A TLDR client is optional on a development machine (and absent from CI images).
+if command -v tldr >/dev/null 2>&1; then
+  XDG_DATA_DIRS="$layout/share" TLDR_NETWORK_ENABLED=0 tldr coset | grep -q \
+    'Register the current directory as a project' || fail "TLDR rendering"
+fi
 pass "global command, manual, and TLDR links are idempotent and usable"
 
-mkdir -p "$tmp/shadow/proj"
-printf 'raise SystemExit("shadowed")\n' >"$tmp/shadow/proj/__init__.py"
-(cd "$tmp/shadow" && "$root/bin/proj" --version) | grep -q '^proj ' ||
+mkdir -p "$tmp/shadow/coset"
+printf 'raise SystemExit("shadowed")\n' >"$tmp/shadow/coset/__init__.py"
+(cd "$tmp/shadow" && "$root/bin/coset" --version) | grep -q '^coset ' ||
   fail "working directory shadowed the installation"
 cat >"$tmp/recording-python" <<EOF
 #!/bin/sh
@@ -649,59 +652,59 @@ touch "$tmp/python-used"
 exec /usr/bin/python3 "\$@"
 EOF
 chmod +x "$tmp/recording-python"
-PROJ_PYTHON="$tmp/recording-python" "$root/bin/proj" --version >/dev/null &&
-  [ -e "$tmp/python-used" ] || fail "PROJ_PYTHON interpreter override"
-pass "launcher ignores proj packages in the working directory and honors PROJ_PYTHON"
+COSET_PYTHON="$tmp/recording-python" "$root/bin/coset" --version >/dev/null &&
+  [ -e "$tmp/python-used" ] || fail "COSET_PYTHON interpreter override"
+pass "launcher ignores coset packages in the working directory and honors COSET_PYTHON"
 
 conflict_bin="$tmp/conflict-bin"
 mkdir -p "$conflict_bin"
-printf 'conflict\n' > "$conflict_bin/proj"
-if PROJ_GLOBAL_BIN="$conflict_bin" PROJ_GLOBAL_MAN="$tmp/conflict-man" \
-  PROJ_GLOBAL_TLDR="$tmp/conflict-tldr" \
-  "$root/bin/proj" install >/dev/null 2>&1; then
+printf 'conflict\n' > "$conflict_bin/coset"
+if COSET_GLOBAL_BIN="$conflict_bin" COSET_GLOBAL_MAN="$tmp/conflict-man" \
+  COSET_GLOBAL_TLDR="$tmp/conflict-tldr" \
+  "$root/bin/coset" install >/dev/null 2>&1; then
   fail "installer accepted conflict"
 fi
 pass "installer refuses conflicting command paths"
 
-PROJ_PROJECT_ROOTS="$tmp/projects" PROJ_CACHE_HOME="$tmp/cache" \
-  "$root/bin/proj" doctor >"$tmp/doctor" 2>&1 &&
+COSET_PROJECT_ROOTS="$tmp/projects" COSET_CACHE_HOME="$tmp/cache" \
+  "$root/bin/coset" doctor >"$tmp/doctor" 2>&1 &&
   fail "doctor missed unloaded shell integration"
 grep -q 'Lmod' "$tmp/doctor" || fail "doctor Lmod diagnostic"
 grep -q 'module function' "$tmp/doctor" || fail "doctor module-function diagnostic"
 pass "doctor reports real host and shell integration state"
 
-version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$root/proj/__init__.py")
-[ "$("$root/bin/proj" --version)" = "proj $version" ] || fail "version output"
-grep -q "\"proj $version\"" "$root/share/man/man1/proj.1" || fail "manual version"
-grep -q "^  '--version:" "$root/shell/completions/_proj" || fail "version completion"
+version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$root/coset/__init__.py")
+[ "$("$root/bin/coset" --version)" = "coset $version" ] || fail "version output"
+grep -q "\"coset $version\"" "$root/share/man/man1/coset.1" || fail "manual version"
+grep -q "^  '--version:" "$root/shell/completions/_coset" || fail "version completion"
 pass "version is reported consistently"
 
 rc_home="$tmp/rc-home"
 mkdir -p "$rc_home"
 printf 'existing line\n' >"$rc_home/.bashrc"
-HOME="$rc_home" "$root/bin/proj" init --shell bash >/dev/null || fail "proj init"
-HOME="$rc_home" "$root/bin/proj" init --shell bash >/dev/null || fail "proj init rerun"
-[ "$(grep -c '>>> proj initialize >>>' "$rc_home/.bashrc")" = 1 ] ||
-  fail "proj init is not idempotent"
-grep -qF ". $root/shell/init.bash" "$rc_home/.bashrc" || fail "proj init adapter path"
-HOME="$rc_home" "$root/bin/proj" init --shell bash --reverse >/dev/null ||
-  fail "proj init --reverse"
-[ "$(cat "$rc_home/.bashrc")" = 'existing line' ] || fail "proj init --reverse residue"
-pass "proj init edits shell startup files idempotently and reversibly"
+HOME="$rc_home" "$root/bin/coset" init --shell bash >/dev/null || fail "coset init"
+HOME="$rc_home" "$root/bin/coset" init --shell bash >/dev/null || fail "coset init rerun"
+[ "$(grep -c '>>> coset initialize >>>' "$rc_home/.bashrc")" = 1 ] ||
+  fail "coset init is not idempotent"
+grep -qF ". $root/shell/init.bash" "$rc_home/.bashrc" || fail "coset init adapter path"
+HOME="$rc_home" "$root/bin/coset" init --shell bash --reverse >/dev/null ||
+  fail "coset init --reverse"
+[ "$(cat "$rc_home/.bashrc")" = 'existing line' ] || fail "coset init --reverse residue"
+pass "coset init edits shell startup files idempotently and reversibly"
 
 install_home="$tmp/install-home"
-install_prefix="$tmp/opt/proj"
+install_prefix="$tmp/opt/coset"
 mkdir -p "$install_home" "$tmp/work/sample"
 HOME="$install_home" SHELL=/bin/bash sh "$root/install.sh" --yes --mode private \
   --prefix "$install_prefix" --no-install-deps >"$tmp/install-output" 2>&1 ||
   fail "private installation: $(cat "$tmp/install-output")"
-[ "$("$install_prefix/bin/proj" --version)" = "proj $version" ] || fail "installed version"
-[ -f "$install_prefix/skills/proj-activate/SKILL.md" ] && [ -x "$install_prefix/skills/proj-activate/smoke.sh" ] || fail "the installer must install the skills"
+[ "$("$install_prefix/bin/coset" --version)" = "coset $version" ] || fail "installed version"
+[ -f "$install_prefix/skills/coset-activate/SKILL.md" ] && [ -x "$install_prefix/skills/coset-activate/smoke.sh" ] || fail "the installer must install the skills"
 [ ! -e "$install_prefix/tests" ] && [ -z "$(find "$install_prefix" -name __pycache__)" ] ||
   fail "installation copied development files"
 grep -qF ". $install_prefix/shell/init.bash" "$install_home/.bashrc" ||
   fail "installer shell initialization"
-grep -q '^registry = "~/.proj/envs"$' "$install_prefix/etc/config.toml" ||
+grep -q '^registry = "~/.coset/envs"$' "$install_prefix/etc/config.toml" ||
   fail "installer site configuration"
 printf 'schema = 1\nregistry = "~/custom"\n' >"$install_prefix/etc/config.toml"
 HOME="$install_home" SHELL=/bin/bash sh "$root/install.sh" --yes --mode private \
@@ -713,13 +716,13 @@ HOME="$install_home" SHELL=/bin/bash sh "$root/install.sh" --yes --mode private 
 grep -q '^python_manager = "conda"$' "$install_prefix/etc/config.toml" &&
   grep -q custom "$install_prefix/etc/config.toml" ||
   fail "upgrade did not set only the Python manager"
-[ "$(grep -c '>>> proj initialize >>>' "$install_home/.bashrc")" = 1 ] ||
+[ "$(grep -c '>>> coset initialize >>>' "$install_home/.bashrc")" = 1 ] ||
   fail "upgrade duplicated shell initialization"
 [ ! -e "$install_home/.zshrc" ] || fail "installer initialized an unused shell"
 [ ! -e "$install_prefix/etc/python" ] || fail "installer recorded a needless interpreter"
 rm -f "$tmp/python-used"
 printf '%s\n' "$tmp/recording-python" >"$install_prefix/etc/python"
-"$install_prefix/bin/proj" --version >/dev/null && [ -e "$tmp/python-used" ] ||
+"$install_prefix/bin/coset" --version >/dev/null && [ -e "$tmp/python-used" ] ||
   fail "recorded installation interpreter"
 rm -f "$install_prefix/etc/python"
 HOME="$install_home" SHELL=/bin/bash sh "$root/install.sh" --yes --mode private \
@@ -727,9 +730,9 @@ HOME="$install_home" SHELL=/bin/bash sh "$root/install.sh" --yes --mode private 
   fail "multi-shell installation"
 grep -qF ". $install_prefix/shell/init.zsh" "$install_home/.zshrc" ||
   fail "installer Zsh initialization"
-[ "$(grep -c '>>> proj initialize >>>' "$install_home/.bashrc")" = 1 ] ||
+[ "$(grep -c '>>> coset initialize >>>' "$install_home/.bashrc")" = 1 ] ||
   fail "multi-shell installation duplicated Bash initialization"
-HOME="$install_home" "$install_prefix/bin/proj" create sample \
+HOME="$install_home" "$install_prefix/bin/coset" create sample \
   --root "$tmp/work/sample" >/dev/null || fail "installed creation"
 [ -f "$install_home/custom/sample/project.toml" ] || fail "site registry location"
 mkdir -p "$tmp/occupied" && touch "$tmp/occupied/file"
@@ -745,7 +748,7 @@ interrupt_home="$tmp/interrupt-home"
 mkdir -p "$interrupt_home"
 for posix_shell in sh dash; do
   command -v "$posix_shell" >/dev/null 2>&1 || continue
-  for prompt_args in "--mode private" "--mode private --prefix $tmp/interrupted/proj"; do
+  for prompt_args in "--mode private" "--mode private --prefix $tmp/interrupted/coset"; do
     # shellcheck disable=SC2086
     status=$(HOME="$interrupt_home" SHELL=/bin/bash "$root/tests/interrupt" \
       "$posix_shell" "$root/install.sh" $prompt_args --no-install-deps 2>/dev/null)
@@ -757,86 +760,86 @@ done
 pass "Ctrl+C at an installer prompt aborts and leaves nothing behind"
 
 shared_group=$(id -gn)
-shared_prefix="$tmp/opt-shared/proj"
+shared_prefix="$tmp/opt-shared/coset"
 shared_registry="$tmp/shared-envs"
 HOME="$install_home" sh "$root/install.sh" --yes --mode shared --group "$shared_group" \
   --prefix "$shared_prefix" --shared-registry "$shared_registry" --no-init \
   --no-install-deps >/dev/null 2>&1 || fail "shared installation"
 [ "$(stat -c %a "$shared_registry")" = 3770 ] || fail "shared registry mode"
-shared_proj="$shared_prefix/bin/proj"
+shared_coset="$shared_prefix/bin/coset"
 mkdir -p "$tmp/work/team"
-HOME="$install_home" "$shared_proj" create team --shared --root "$tmp/work/team" \
+HOME="$install_home" "$shared_coset" create team --shared --root "$tmp/work/team" \
   >/dev/null || fail "shared creation"
-HOME="$install_home" "$shared_proj" create crew --shared --group-writable \
+HOME="$install_home" "$shared_coset" create crew --shared --group-writable \
   --root "$tmp/work/team" >/dev/null || fail "group-writable creation"
 [ "$(stat -c '%a' "$shared_registry/team" "$shared_registry/team/project.toml" | tr '\n' ' ')" = \
   '2755 644 ' ] || fail "owner-only shared permissions"
 [ "$(stat -c '%a' "$shared_registry/crew" "$shared_registry/crew/project.toml" | tr '\n' ' ')" = \
   '2775 664 ' ] || fail "group-writable shared permissions"
-HOME="$install_home" "$shared_proj" config --env crew project.description=Crew >/dev/null &&
+HOME="$install_home" "$shared_coset" config --env crew project.description=Crew >/dev/null &&
   [ "$(stat -c %a "$shared_registry/crew/project.toml")" = 664 ] ||
   fail "configuration write kept shared permissions"
-HOME="$install_home" "$shared_proj" list | grep -q '^team  *shared' ||
+HOME="$install_home" "$shared_coset" list | grep -q '^team  *shared' ||
   fail "shared scope listing"
 mkdir -p "$tmp/mamba/envs/team/conda-meta"
 printf '#!/usr/bin/env sh\necho %s\n' \
   "'{\"envs\":[\"$tmp/mamba\",\"$tmp/mamba/envs/team\"]}'" >"$fake_bin/micromamba"
 MAMBA_EXE="$fake_bin/micromamba" HOME="$install_home" \
-  "$shared_proj" set-python-env --env team team >/dev/null || fail "shared Python link"
+  "$shared_coset" set-python-env --env team team >/dev/null || fail "shared Python link"
 grep -qF "environment = \"$tmp/mamba/envs/team\"" "$shared_registry/team/project.toml" ||
   fail "shared Python environment is recorded by prefix"
-if HOME="$install_home" "$shared_proj" create loose --group-writable >/dev/null 2>&1; then
+if HOME="$install_home" "$shared_coset" create loose --group-writable >/dev/null 2>&1; then
   fail "--group-writable accepted without --shared"
 fi
 pass "shared installations create owner-only and group-writable environments"
 
 # share and unshare move an environment between the registries without changing it.
-share_env() { HOME="$install_home" "$shared_proj" "$@"; }
+share_env() { HOME="$install_home" "$shared_coset" "$@"; }
 mkdir -p "$tmp/work/lent"
 share_env create lent --root "$tmp/work/lent" >/dev/null || fail "share fixture"
-printf 'kept\n' >"$install_home/.proj/envs/lent/notes.md"
-cp "$install_home/.proj/envs/lent/project.toml" "$tmp/lent.before"
-share_env share lent >/dev/null || fail "proj share"
-[ ! -e "$install_home/.proj/envs/lent" ] || fail "share left the private copy"
+printf 'kept\n' >"$install_home/.coset/envs/lent/notes.md"
+cp "$install_home/.coset/envs/lent/project.toml" "$tmp/lent.before"
+share_env share lent >/dev/null || fail "coset share"
+[ ! -e "$install_home/.coset/envs/lent" ] || fail "share left the private copy"
 cmp -s "$tmp/lent.before" "$shared_registry/lent/project.toml" || fail "share changed the document"
 [ "$(stat -c '%a' "$shared_registry/lent" "$shared_registry/lent/project.toml" "$shared_registry/lent/notes.md" | tr '\n' ' ')" = \
   '2755 644 644 ' ] || fail "shared permissions after share"
 share_env list | grep -q '^lent  *shared' || fail "shared environment listed after share"
 if share_env share lent >/dev/null 2>&1; then fail "share of an environment that is not private"; fi
-if PROJ_ACTIVE=lent share_env unshare lent >/dev/null 2>&1; then fail "unshare of the active environment"; fi
+if COSET_ACTIVE=lent share_env unshare lent >/dev/null 2>&1; then fail "unshare of the active environment"; fi
 [ -f "$shared_registry/lent/project.toml" ] || fail "a refused unshare must leave the environment shared"
-share_env unshare lent >/dev/null || fail "proj unshare"
-[ ! -e "$shared_registry/lent" ] && cmp -s "$tmp/lent.before" "$install_home/.proj/envs/lent/project.toml" &&
-  [ -f "$install_home/.proj/envs/lent/notes.md" ] || fail "unshare did not move it back unchanged"
+share_env unshare lent >/dev/null || fail "coset unshare"
+[ ! -e "$shared_registry/lent" ] && cmp -s "$tmp/lent.before" "$install_home/.coset/envs/lent/project.toml" &&
+  [ -f "$install_home/.coset/envs/lent/notes.md" ] || fail "unshare did not move it back unchanged"
 share_env list | grep -q '^lent  *private' || fail "private environment listed after unshare"
 if share_env unshare lent >/dev/null 2>&1; then fail "unshare of an environment that is not shared"; fi
-share_env share lent --group-writable >/dev/null || fail "proj share --group-writable"
+share_env share lent --group-writable >/dev/null || fail "coset share --group-writable"
 [ "$(stat -c '%a' "$shared_registry/lent" "$shared_registry/lent/project.toml" | tr '\n' ' ')" = '2775 664 ' ] ||
   fail "group-writable permissions after share"
-pass "proj share and proj unshare move an environment between registries unchanged"
+pass "coset share and coset unshare move an environment between registries unchanged"
 
 # A person's own Python environment with a shared environment: one private file.
 mkdir -p "$tmp/mamba/envs/mine/conda-meta"
 cp "$shared_registry/team/project.toml" "$tmp/team.before"
 share_env set-python-env --env team --mine "$tmp/mamba/envs/mine" >/dev/null || fail "set-python-env --mine"
 cmp -s "$tmp/team.before" "$shared_registry/team/project.toml" || fail "--mine changed the shared document"
-[ "$(stat -c '%a' "$install_home/.config/proj/projects/team.toml")" = 600 ] || fail "personal settings file mode"
+[ "$(stat -c '%a' "$install_home/.config/coset/projects/team.toml")" = 600 ] || fail "personal settings file mode"
 share_env info --env team | grep -q "Python override *yours" || fail "info says the override is in effect"
 share_env status --env team --json | grep -q '"environment_source": "override"' || fail "status --json source"
 share_env list --json | grep -qF "$tmp/mamba/envs/mine" && fail "list --json carried a person's override"
-HOME="$tmp/nobody-home" "$shared_proj" info --env team | grep -q "Python override" && fail "another person saw the override"
+HOME="$tmp/nobody-home" "$shared_coset" info --env team | grep -q "Python override" && fail "another person saw the override"
 share_env set-python-env --env team --mine --unset >/dev/null || fail "set-python-env --mine --unset"
-[ ! -e "$install_home/.config/proj/projects/team.toml" ] || fail "--unset left the file"
-# A Python link kept by proj 0.9.0 still counts, and moves into the new file at the next change.
-mkdir -p "$install_home/.proj/overrides"
+[ ! -e "$install_home/.config/coset/projects/team.toml" ] || fail "--unset left the file"
+# A Python link kept by coset 0.9.0 still counts, and moves into the new file at the next change.
+mkdir -p "$install_home/.coset/overrides"
 printf 'schema = 1\n\n[python]\nmanager = "micromamba"\nenvironment = "%s"\n' "$tmp/mamba/envs/mine" \
-  >"$install_home/.proj/overrides/team.toml"
+  >"$install_home/.coset/overrides/team.toml"
 share_env status --env team --json | grep -q '"environment_source": "override"' || fail "0.9.0 override file not read"
 share_env config --env team --mine behavior.change_directory=false >/dev/null || fail "config --mine behavior"
-[ ! -e "$install_home/.proj/overrides/team.toml" ] || fail "0.9.0 file was not folded in"
-grep -q "^environment = \"$tmp/mamba/envs/mine\"" "$install_home/.config/proj/projects/team.toml" || fail "0.9.0 link lost"
+[ ! -e "$install_home/.coset/overrides/team.toml" ] || fail "0.9.0 file was not folded in"
+grep -q "^environment = \"$tmp/mamba/envs/mine\"" "$install_home/.config/coset/projects/team.toml" || fail "0.9.0 link lost"
 share_env config --env team --mine --unset python >/dev/null && share_env config --env team --mine --unset behavior.change_directory >/dev/null || fail "forget settings"
-[ ! -e "$install_home/.config/proj/projects/team.toml" ] || fail "last --unset left the file"
+[ ! -e "$install_home/.config/coset/projects/team.toml" ] || fail "last --unset left the file"
 share_env status --env team --json | grep -q '"environment_source": "shared"' || fail "status --json source after --unset"
 pass "a person's own Python environment overrides a shared one without touching it"
 
@@ -853,10 +856,10 @@ if [ -n "$other_group" ]; then
   share_env create lent2 --root "$tmp/work/lent" >/dev/null || fail "access fixture"
   share_env share lent2 --group "$other_group" --private >/dev/null || fail "share --group --private"
   [ "$(stat -c '%a %G' "$shared_registry/lent2" | tr '\n' ' ')" = "2770 $other_group " ] || fail "share --group --private modes"
-  share_env access lent2 --group-writable >/dev/null || fail "proj access --group-writable"
+  share_env access lent2 --group-writable >/dev/null || fail "coset access --group-writable"
   [ "$(stat -c '%a' "$shared_registry/lent2" "$shared_registry/lent2/project.toml" | tr '\n' ' ')" = '2775 664 ' ] || fail "access --group-writable modes"
-  share_env access lent2 | grep -q 'group-writable' || fail "proj access reports the level"
-  share_env access lent2 --owner-only >/dev/null || fail "proj access --owner-only"
+  share_env access lent2 | grep -q 'group-writable' || fail "coset access reports the level"
+  share_env access lent2 --owner-only >/dev/null || fail "coset access --owner-only"
   [ "$(stat -c '%a %G' "$shared_registry/lent2" | tr '\n' ' ')" = "2755 $other_group " ] || fail "access --owner-only keeps the group"
   share_env access lent2 --private --group-writable >/dev/null 2>&1 && fail "access accepted two levels at once"
   share_env access nosuch >/dev/null 2>&1 && fail "access of an unknown environment"
@@ -871,7 +874,7 @@ if [ "$(id -u)" != 0 ]; then
   chmod 000 "$shared_registry/hide-a" "$shared_registry/hide-b"
   listed=$(share_env list 2>"$tmp/unreadable-stderr") || fail "list with unreadable environments"
   [ "$(wc -l <"$tmp/unreadable-stderr")" = 1 ] &&
-    grep -q '^proj: 2 environments you have no permission to read not shown$' "$tmp/unreadable-stderr" ||
+    grep -q '^coset: 2 environments you have no permission to read not shown$' "$tmp/unreadable-stderr" ||
     fail "list must print one summary line: $(cat "$tmp/unreadable-stderr")"
   case $listed in *hide-*) fail "list showed an environment that cannot be read" ;; esac
   grep -q hide- "$tmp/unreadable-stderr" && fail "the summary line must not name the environments"
@@ -895,7 +898,7 @@ if [ "$(id -u)" != 0 ]; then
   chmod 000 "$tmp/work/gate"
   share_env list >"$tmp/walled-out" 2>"$tmp/walled-err" || { chmod 755 "$tmp/work/gate"; fail "list with a walled project folder"; }
   chmod 755 "$tmp/work/gate"
-  [ "$(cat "$tmp/walled-err")" = "proj: 1 environment you have no permission to read not shown" ] ||
+  [ "$(cat "$tmp/walled-err")" = "coset: 1 environment you have no permission to read not shown" ] ||
     fail "a walled project folder must give the one summary line: $(cat "$tmp/walled-err")"
   grep -q "secret-folder\|walled" "$tmp/walled-out" "$tmp/walled-err" && fail "a walled environment was named or its path printed"
 fi
@@ -903,7 +906,7 @@ fi
 mkdir -p "$tmp/work/linked-real"; ln -sfn "$tmp/work/linked-real" "$tmp/work/linked-link"
 share_env create linked --root "$tmp/work/linked-real" >/dev/null || fail "link fixture"
 share_env config --env linked project.root="$tmp/work/linked-link" >/dev/null || fail "config project.root with a link"
-grep -qF "root = \"$tmp/work/linked-link\"" "$install_home/.proj/envs/linked/project.toml" || fail "project.root must be stored as written"
+grep -qF "root = \"$tmp/work/linked-link\"" "$install_home/.coset/envs/linked/project.toml" || fail "project.root must be stored as written"
 share_env list | grep -qF "$tmp/work/linked-link" || fail "list must show the link as written"
 share_env list --json | /usr/bin/python3 -I -c '
 import json, os, sys
@@ -913,7 +916,7 @@ assert env["linked"]["project_root"] == os.path.realpath(sys.argv[1]), env["link
 pass "environments can belong to another group, be limited to it, and unreadable ones are summed up"
 
 remove_env() {
-  PROJ_HOME="$tmp/remove-home" PROJ_CACHE_HOME="$tmp/remove-cache" "$root/bin/proj" "$@"
+  COSET_HOME="$tmp/remove-home" COSET_CACHE_HOME="$tmp/remove-cache" "$root/bin/coset" "$@"
 }
 mkdir -p "$tmp/work/doomed"
 remove_env create doomed --root "$tmp/work/doomed" >/dev/null || fail "remove fixture"
@@ -922,11 +925,11 @@ printf 'notes\n' >"$tmp/remove-home/envs/doomed/notes.md"
 if remove_env remove doomed </dev/null >/dev/null 2>&1; then
   fail "remove proceeded without confirmation"
 fi
-if PROJ_ACTIVE=doomed remove_env remove doomed --yes >/dev/null 2>&1; then
+if COSET_ACTIVE=doomed remove_env remove doomed --yes >/dev/null 2>&1; then
   fail "remove deleted the active environment"
 fi
-[ "$("$root/tests/interrupt" env PROJ_HOME="$tmp/remove-home" \
-  PROJ_CACHE_HOME="$tmp/remove-cache" "$root/bin/proj" remove doomed 2>/dev/null)" = 130 ] ||
+[ "$("$root/tests/interrupt" env COSET_HOME="$tmp/remove-home" \
+  COSET_CACHE_HOME="$tmp/remove-cache" "$root/bin/coset" remove doomed 2>/dev/null)" = 130 ] ||
   fail "Ctrl+C at the remove prompt"
 [ -f "$tmp/remove-home/envs/doomed/project.toml" ] || fail "remove acted before confirmation"
 remove_env remove doomed --yes >/dev/null || fail "remove --yes"
@@ -941,29 +944,29 @@ remove_env remove doomed --yes --delete-files >/dev/null || fail "remove --delet
 [ ! -e "$tmp/remove-home/envs/doomed" ] &&
   [ ! -e "$tmp/remove-cache/modulefiles/project/doomed.lua" ] ||
   fail "remove --delete-files left files"
-HOME="$install_home" "$shared_proj" remove team --yes --delete-files >/dev/null &&
+HOME="$install_home" "$shared_coset" remove team --yes --delete-files >/dev/null &&
   [ ! -e "$shared_registry/team" ] || fail "owner removes a shared environment"
-pass "proj remove confirms, keeps or deletes files, and protects active environments"
+pass "coset remove confirms, keeps or deletes files, and protects active environments"
 
 remove_env create orphan --root "$tmp/work/doomed" >/dev/null
-PROJ_HOME="$tmp/remove-home" PROJ_CACHE_HOME="$tmp/remove-cache" \
+COSET_HOME="$tmp/remove-home" COSET_CACHE_HOME="$tmp/remove-cache" \
   bash --norc --noprofile -c '
     module() {
       case $1 in
-        load) export PROJ_ACTIVE=orphan PROJ_MODULE=$2 LOADEDMODULES=$2 ;;
-        unload) unset PROJ_ACTIVE PROJ_MODULE LOADEDMODULES ;;
+        load) export COSET_ACTIVE=orphan COSET_MODULE=$2 LOADEDMODULES=$2 ;;
+        unload) unset COSET_ACTIVE COSET_MODULE LOADEDMODULES ;;
       esac
     }
     . "$1/shell/init.bash"
-    proj activate orphan >/dev/null || exit 41
+    coset activate orphan >/dev/null || exit 41
     # Another shell removes it while it is active here.
-    env -u PROJ_ACTIVE "$1/bin/proj" remove orphan --yes >/dev/null || exit 42
-    proj deactivate >/dev/null 2>&1 || exit 43
-    [ -z "${PROJ_ACTIVE-}" ] || exit 44
+    env -u COSET_ACTIVE "$1/bin/coset" remove orphan --yes >/dev/null || exit 42
+    coset deactivate >/dev/null 2>&1 || exit 43
+    [ -z "${COSET_ACTIVE-}" ] || exit 44
   ' bash "$root" || fail "deactivating an environment removed while active"
 pass "an environment removed while active still deactivates cleanly"
 
-# proj avail and the no-environment proj info overview, against a fake Lmod.
+# coset avail and the no-environment coset info overview, against a fake Lmod.
 fake_lmod="$tmp/lmod"
 cat >"$fake_lmod" <<'EOF'
 #!/bin/sh
@@ -971,7 +974,7 @@ shift
 case "$*" in
   '--terse avail')
     printf '%s\n' '/opt/modulefiles:' gcc/ gcc/11.5.0 gcc/13.3.0 node/ node/24.21.0 \
-      verilator/ verilator/5.039 "$PROJ_CACHE_HOME/modulefiles:" project/ project/atlas >&2 ;;
+      verilator/ verilator/5.039 "$COSET_CACHE_HOME/modulefiles:" project/ project/atlas >&2 ;;
   '--terse --default avail')
     printf '%s\n' '/opt/modulefiles:' gcc/13.3.0 node/24.21.0 verilator/5.039 >&2 ;;
   whatis*)
@@ -981,63 +984,63 @@ esac
 EOF
 chmod +x "$fake_lmod"
 avail_env() {
-  LMOD_CMD="$fake_lmod" PROJ_COLOR=never PROJ_HOME="$tmp/avail-home" \
-    PROJ_CACHE_HOME="$tmp/avail-cache" MODULEPATH=/opt/modulefiles "$@"
+  LMOD_CMD="$fake_lmod" COSET_COLOR=never COSET_HOME="$tmp/avail-home" \
+    COSET_CACHE_HOME="$tmp/avail-cache" MODULEPATH=/opt/modulefiles "$@"
 }
 mkdir -p "$tmp/work/avail"
-[ "$(avail_env "$root/bin/proj" list)" = \
-  'No environments yet. In a project directory, run: proj create <name>' ] ||
-  fail "proj list hint without environments"
-avail_env "$root/bin/proj" create availenv --root "$tmp/work/avail" >/dev/null
-avail_env "$root/bin/proj" module add compiler gcc/13.3.0 --env availenv >/dev/null
-avail_catalog=$(avail_env "$root/bin/proj" avail)
+[ "$(avail_env "$root/bin/coset" list)" = \
+  'No environments yet. In a project directory, run: coset create <name>' ] ||
+  fail "coset list hint without environments"
+avail_env "$root/bin/coset" create availenv --root "$tmp/work/avail" >/dev/null
+avail_env "$root/bin/coset" module add compiler gcc/13.3.0 --env availenv >/dev/null
+avail_catalog=$(avail_env "$root/bin/coset" avail)
 for expected in 'Compilers (1)' 'Toolchains (1)' 'Uncategorized (1)' 'gcc  *11.5.0  13.3.0\*  availenv' \
   'verilator  *5.039\*' 'node  *24.21.0\*  Node.js'; do
-  printf '%s\n' "$avail_catalog" | grep -q "$expected" || fail "proj avail lacks '$expected'"
+  printf '%s\n' "$avail_catalog" | grep -q "$expected" || fail "coset avail lacks '$expected'"
 done
 printf '%s\n' "$avail_catalog" | grep -q 'project/\|atlas' &&
-  fail "proj avail listed a proj-generated module"
-[ "$(avail_env "$root/bin/proj" avail compiler | grep -c '^Compilers\|^Toolchains')" = 1 ] ||
-  fail "proj avail category filter"
-avail_env "$root/bin/proj" avail ver | grep -q '^verilator' || fail "proj avail name filter"
-avail_env "$root/bin/proj" avail nothing-like-this >/dev/null && fail "empty match must fail"
-avail_env "$root/bin/proj" avail --json | /usr/bin/python3 -c '
+  fail "coset avail listed a coset-generated module"
+[ "$(avail_env "$root/bin/coset" avail compiler | grep -c '^Compilers\|^Toolchains')" = 1 ] ||
+  fail "coset avail category filter"
+avail_env "$root/bin/coset" avail ver | grep -q '^verilator' || fail "coset avail name filter"
+avail_env "$root/bin/coset" avail nothing-like-this >/dev/null && fail "empty match must fail"
+avail_env "$root/bin/coset" avail --json | /usr/bin/python3 -c '
 import json, sys
 names = {item["name"]: item for item in json.load(sys.stdin)}
 assert set(names) == {"gcc", "node", "verilator"}, names
 assert names["gcc"]["default"] == "13.3.0" and names["node"]["category"] is None
-' || fail "proj avail --json"
-avail_overview=$(avail_env "$root/bin/proj" info)
-for expected in 'availenv' 'Available modules' 'proj info --env <name>'; do
-  printf '%s\n' "$avail_overview" | grep -q "$expected" || fail "proj info overview lacks '$expected'"
+' || fail "coset avail --json"
+avail_overview=$(avail_env "$root/bin/coset" info)
+for expected in 'availenv' 'Available modules' 'coset info --env <name>'; do
+  printf '%s\n' "$avail_overview" | grep -q "$expected" || fail "coset info overview lacks '$expected'"
 done
 before_toml=$(cat "$tmp/avail-home/envs/availenv/project.toml")
-if avail_env "$root/bin/proj" module add compiler project/availenv --env availenv \
+if avail_env "$root/bin/coset" module add compiler project/availenv --env availenv \
   >/dev/null 2>"$tmp/ns-error"; then
   fail "an environment was allowed to depend on its own generated module"
 fi
 grep -q 'cannot depend on itself' "$tmp/ns-error" || fail "reserved namespace message"
 [ "$(cat "$tmp/avail-home/envs/availenv/project.toml")" = "$before_toml" ] ||
   fail "rejected dependency changed the document"
-avail_env "$root/bin/proj" info --env availenv | grep -q 'Compiler modules *gcc/13.3.0' ||
-  fail "proj info --env still shows the environment"
+avail_env "$root/bin/coset" info --env availenv | grep -q 'Compiler modules *gcc/13.3.0' ||
+  fail "coset info --env still shows the environment"
 for adapter_shell in bash zsh; do
   adapter_flags=--norc; [ "$adapter_shell" = zsh ] && adapter_flags=-f
   adapter_init="$root/shell/init.$adapter_shell"
-  avail_env env -u PROJ_ACTIVE "$adapter_shell" "$adapter_flags" -c '
+  avail_env env -u COSET_ACTIVE "$adapter_shell" "$adapter_flags" -c '
     . "$1" 2>/dev/null || source "$1"
-    proj info
+    coset info
   ' "$adapter_shell" "$adapter_init" | grep -q 'Available modules' ||
-    fail "proj info overview through the $adapter_shell adapter"
+    fail "coset info overview through the $adapter_shell adapter"
 done
 if [ -z "$(PATH=/usr/bin:/bin command -v lmod)" ]; then
-  [ "$(env -u LMOD_CMD PATH=/usr/bin:/bin PROJ_COLOR=never PROJ_HOME="$tmp/avail-home" \
-    "$root/bin/proj" info | grep -c 'Modules: Lmod is not available')" = 1 ] ||
-    fail "proj info without Lmod"
+  [ "$(env -u LMOD_CMD PATH=/usr/bin:/bin COSET_COLOR=never COSET_HOME="$tmp/avail-home" \
+    "$root/bin/coset" info | grep -c 'Modules: Lmod is not available')" = 1 ] ||
+    fail "coset info without Lmod"
 fi
-pass "proj avail groups modules by category and proj info shows an overview without an environment"
+pass "coset avail groups modules by category and coset info shows an overview without an environment"
 
-# proj use / unuse against a fake Lmod that carries Category, Group, and family tags.
+# coset use / unuse against a fake Lmod that carries Category, Group, and family tags.
 fake_use_lmod="$tmp/lmod-use"
 cat >"$fake_use_lmod" <<'EOF'
 #!/bin/sh
@@ -1093,18 +1096,18 @@ exit 0
 EOF
 chmod +x "$fake_use_lmod"
 use_env() {
-  LMOD_CMD="$fake_use_lmod" USE_GROUP="$(id -gn)" PROJ_COLOR=never \
-    PROJ_HOME="$tmp/use-home" PROJ_CACHE_HOME="$tmp/use-cache" MODULEPATH=/mods "$@"
+  LMOD_CMD="$fake_use_lmod" USE_GROUP="$(id -gn)" COSET_COLOR=never \
+    COSET_HOME="$tmp/use-home" COSET_CACHE_HOME="$tmp/use-cache" MODULEPATH=/mods "$@"
 }
-use_proj() { use_env "$root/bin/proj" "$@"; }
-modules_of() { use_proj config --env "$1" "modules.$2" 2>/dev/null || echo '[]'; }
+use_coset() { use_env "$root/bin/coset" "$@"; }
+modules_of() { use_coset config --env "$1" "modules.$2" 2>/dev/null || echo '[]'; }
 mkdir -p "$tmp/work/useenv"
-use_proj create useenv --root "$tmp/work/useenv" >/dev/null || fail "proj use fixture"
+use_coset create useenv --root "$tmp/work/useenv" >/dev/null || fail "coset use fixture"
 
-use_list=$(use_proj use --list)
+use_list=$(use_coset use --list)
 for expected in 'beta  *pdk-beta  *1.1  *2.0\*' 'flowkit  *suite-flowkit' \
   'simtool  *simtool  *20.1  *21.1\*' 'open  *pdk-open' 'gcc  *gcc'; do
-  printf '%s\n' "$use_list" | grep -q "$expected" || fail "proj use --list lacks '$expected'"
+  printf '%s\n' "$use_list" | grep -q "$expected" || fail "coset use --list lacks '$expected'"
 done
 [ "$(printf '%s\n' "$use_list" | grep -c 'alpha')" = 1 ] &&
   printf '%s\n' "$use_list" | grep 'alpha' | grep -q 'nogroup-xyz' ||
@@ -1112,68 +1115,68 @@ done
 printf '%s\n' "$use_list" | grep -q 'Also exists, needs a Unix group' || fail "needs-group heading"
 printf '%s\n' "$use_list" | grep -q '^node ' && fail "an untagged module was offered"
 printf '%s\n' "$use_list" | grep -q 'without a Category tag' || fail "untagged note"
-use_proj use --list compiler | grep -q '^gcc ' || fail "proj use --list category filter"
+use_coset use --list compiler | grep -q '^gcc ' || fail "coset use --list category filter"
 
-if use_proj use alpha --env useenv >/dev/null 2>"$tmp/use-error"; then fail "use accepted a restricted module"; fi
+if use_coset use alpha --env useenv >/dev/null 2>"$tmp/use-error"; then fail "use accepted a restricted module"; fi
 [ "$(cat "$tmp/use-error")" = \
-  'proj: alpha needs the Unix group nogroup-xyz (you are not in it). Ask an administrator.' ] ||
+  'coset: alpha needs the Unix group nogroup-xyz (you are not in it). Ask an administrator.' ] ||
   fail "access refusal text: $(cat "$tmp/use-error")"
 [ "$(modules_of useenv project)" = '[]' ] || fail "a refused use changed the environment"
-use_proj use beta/1.1 --env useenv >/dev/null || fail "use a pinned version"
+use_coset use beta/1.1 --env useenv >/dev/null || fail "use a pinned version"
 [ "$(modules_of useenv project)" = '["pdk-beta/1.1"]' ] || fail "category inference and pin"
 for refused in 'beta/1999:has no version' foo:'matches several modules' zzz:'no module matches' \
   node:'no Category tag' odd:"category 'library'"; do
-  if use_proj use "${refused%%:*}" --env useenv >/dev/null 2>"$tmp/use-error"; then
+  if use_coset use "${refused%%:*}" --env useenv >/dev/null 2>"$tmp/use-error"; then
     fail "use accepted ${refused%%:*}"
   fi
   grep -q "${refused#*:}" "$tmp/use-error" || fail "message for ${refused%%:*}: $(cat "$tmp/use-error")"
 done
-use_proj use pdk-foo --env useenv 2>&1 | grep -q "same Lmod family 'pdk'" || fail "family replacement message"
+use_coset use pdk-foo --env useenv 2>&1 | grep -q "same Lmod family 'pdk'" || fail "family replacement message"
 [ "$(modules_of useenv project)" = '["pdk-foo"]' ] || fail "family replacement"
-use_proj use open --env useenv >/dev/null || fail "use a module open to the user's group"
+use_coset use open --env useenv >/dev/null || fail "use a module open to the user's group"
 [ "$(modules_of useenv project)" = '["pdk-open"]' ] || fail "group-gated module in the user's group"
-use_proj use simtool/21.1 flowkit --env useenv >/dev/null || fail "use several names"
-use_proj use simtool/20.1 --env useenv >/dev/null
+use_coset use simtool/21.1 flowkit --env useenv >/dev/null || fail "use several names"
+use_coset use simtool/20.1 --env useenv >/dev/null
 [ "$(modules_of useenv application)" = '["suite-flowkit", "simtool/20.1"]' ] || fail "version swap"
-use_proj use simtool --env useenv >/dev/null
+use_coset use simtool --env useenv >/dev/null
 [ "$(modules_of useenv application)" = '["suite-flowkit", "simtool"]' ] || fail "a bare name drops the pin"
-use_proj use flowkit --env useenv | grep -q 'already uses suite-flowkit' || fail "repeated use"
-use_proj use --env useenv | grep -q '^flowkit  *suite-flowkit  *application' || fail "proj use lists the environment"
-use_proj use --env useenv | grep -q '^open  *pdk-open  *project' || fail "proj use lists projects"
-use_proj use --env useenv | grep -q 'takes effect' && fail "listing must not claim a change"
-use_proj use gcc --env useenv | grep -q 'takes effect the next time useenv is activated' || fail "inactive environment note"
-if use_proj unuse simtool/20.1 --env useenv >/dev/null 2>&1; then fail "unuse matched the wrong pin"; fi
-use_proj unuse flowkit gcc --env useenv >/dev/null || fail "unuse"
+use_coset use flowkit --env useenv | grep -q 'already uses suite-flowkit' || fail "repeated use"
+use_coset use --env useenv | grep -q '^flowkit  *suite-flowkit  *application' || fail "coset use lists the environment"
+use_coset use --env useenv | grep -q '^open  *pdk-open  *project' || fail "coset use lists projects"
+use_coset use --env useenv | grep -q 'takes effect' && fail "listing must not claim a change"
+use_coset use gcc --env useenv | grep -q 'takes effect the next time useenv is activated' || fail "inactive environment note"
+if use_coset unuse simtool/20.1 --env useenv >/dev/null 2>&1; then fail "unuse matched the wrong pin"; fi
+use_coset unuse flowkit gcc --env useenv >/dev/null || fail "unuse"
 [ "$(modules_of useenv application)" = '["simtool"]' ] && [ "$(modules_of useenv compiler)" = '[]' ] ||
   fail "unuse result"
-if use_proj unuse nothing-here --env useenv >/dev/null 2>"$tmp/use-error"; then fail "unuse of an unused module"; fi
+if use_coset unuse nothing-here --env useenv >/dev/null 2>"$tmp/use-error"; then fail "unuse of an unused module"; fi
 grep -q 'does not use' "$tmp/use-error" || fail "unuse message"
 
-use_proj create fresh --root "$tmp/work/useenv" --use beta/2.0 --use flowkit >/dev/null ||
+use_coset create fresh --root "$tmp/work/useenv" --use beta/2.0 --use flowkit >/dev/null ||
   fail "create --use"
 [ "$(modules_of fresh project)" = '["pdk-beta/2.0"]' ] &&
   [ "$(modules_of fresh application)" = '["suite-flowkit"]' ] || fail "create --use contents"
-if use_proj create broken --root "$tmp/work/useenv" --use flowkit --use alpha >/dev/null 2>&1; then
+if use_coset create broken --root "$tmp/work/useenv" --use flowkit --use alpha >/dev/null 2>&1; then
   fail "create --use accepted a restricted module"
 fi
 [ ! -e "$tmp/use-home/envs/broken" ] || fail "a refused create --use left an environment behind"
 
-use_complete=$(use_proj _complete uses)
+use_complete=$(use_coset _complete uses)
 for expected in beta flowkit simtool gcc open; do
   printf '%s\n' "$use_complete" | grep -qx "$expected" || fail "completion lacks $expected"
 done
 for unexpected in alpha pdk-beta node odd; do
   printf '%s\n' "$use_complete" | grep -qx "$unexpected" && fail "completion offers $unexpected"
 done
-[ "$(PROJ_ACTIVE=useenv use_proj _complete used)" = 'open
+[ "$(COSET_ACTIVE=useenv use_coset _complete used)" = 'open
 simtool' ] || fail "completion of used modules"
 
-# proj catalog: what kona init may offer, as JSON, without libraries.
-catalog=$(use_proj catalog) || fail "proj catalog"
+# coset catalog: what an initialisation tool may offer, as JSON, without libraries.
+catalog=$(use_coset catalog) || fail "coset catalog"
 printf '%s' "$catalog" | /usr/bin/python3 -I -c '
 import json, sys
 d = json.load(sys.stdin)
-assert d["schema"] == 1 and set(d) == {"schema", "proj_version", "generated", "modules", "suites", "libraries_omitted"}, sorted(d)
+assert d["schema"] == 2 and set(d) == {"schema", "coset_version", "generated", "modules", "suites", "libraries_omitted"}, sorted(d)
 tools = {m["name"]: m for m in d["modules"]}
 assert {"simtool", "gcc", "node", "gated"} <= set(tools), sorted(tools)
 assert tools["simtool"]["versions"] == ["20.1", "21.1"] and tools["simtool"]["default"] == "21.1"
@@ -1185,75 +1188,75 @@ assert sets["flowkit"]["kind"] == "suite" and sets["flowkit"]["module"] == "suit
 assert sets["flowkit"]["contains"] == ["simtool"] and sets["flowkit"]["withheld"] == 1
 assert sets["site-defaults"]["kind"] == "bundle" and sets["site-defaults"]["contains"] == []
 assert d["libraries_omitted"] == 4, d["libraries_omitted"]
-' || fail "proj catalog content"
-printf '%s' "$catalog" | grep -q 'pdk-\|alpha\|beta' && fail "proj catalog leaked a library name"
-env -u LMOD_CMD PATH=/usr/bin:/bin "$root/bin/proj" catalog >/dev/null 2>&1 && fail "proj catalog without Lmod"
+' || fail "coset catalog content"
+printf '%s' "$catalog" | grep -q 'pdk-\|alpha\|beta' && fail "coset catalog leaked a library name"
+env -u LMOD_CMD PATH=/usr/bin:/bin "$root/bin/coset" catalog >/dev/null 2>&1 && fail "coset catalog without Lmod"
 
-# proj list --json: a stable, read-only snapshot for other programs.
+# coset list --json: a stable, read-only snapshot for other programs.
 json_home="$tmp/json-home"; json_cache="$tmp/json-cache"
-mkdir -p "$tmp/work/jsonproj" "$tmp/work/jsonother"
-json_proj() { PROJ_HOME="$json_home" PROJ_CACHE_HOME="$json_cache" PROJ_SITE_CONFIG="${JSON_SITE:-/nonexistent}" PROJ_CONFIG=/nonexistent "$root/bin/proj" "$@"; }
-json_proj create jsonproj --root "$tmp/work/jsonproj" >/dev/null || fail "snapshot fixture"
-json_proj create jsonother --root "$tmp/work/jsonother" >/dev/null
-json_proj config --env jsonproj modules.project='["site-defaults/2", "pdk-demo/3.1"]' >/dev/null
-json_proj config --env jsonproj modules.application='["simtool", "suite-lab/5"]' >/dev/null
-json_proj config --env jsonproj modules.compiler='["gcc/13.3.0"]' >/dev/null
-json_proj config --env jsonother modules.toolchain='["node/24.21.0"]' >/dev/null
+mkdir -p "$tmp/work/jsoncoset" "$tmp/work/jsonother"
+json_coset() { COSET_HOME="$json_home" COSET_CACHE_HOME="$json_cache" COSET_SITE_CONFIG="${JSON_SITE:-/nonexistent}" COSET_CONFIG=/nonexistent "$root/bin/coset" "$@"; }
+json_coset create jsoncoset --root "$tmp/work/jsoncoset" >/dev/null || fail "snapshot fixture"
+json_coset create jsonother --root "$tmp/work/jsonother" >/dev/null
+json_coset config --env jsoncoset modules.project='["site-defaults/2", "pdk-demo/3.1"]' >/dev/null
+json_coset config --env jsoncoset modules.application='["simtool", "suite-lab/5"]' >/dev/null
+json_coset config --env jsoncoset modules.compiler='["gcc/13.3.0"]' >/dev/null
+json_coset config --env jsonother modules.toolchain='["node/24.21.0"]' >/dev/null
 before_state=$(find "$json_home" -type f -printf '%T@ %s %p\n' | sort)
-snapshot=$(json_proj list --json 2>"$tmp/json-stderr") || fail "proj list --json"
+snapshot=$(json_coset list --json 2>"$tmp/json-stderr") || fail "coset list --json"
 [ "$before_state" = "$(find "$json_home" -type f -printf '%T@ %s %p\n' | sort)" ] || fail "list --json changed the registry"
 [ ! -e "$json_cache" ] || fail "list --json created cache files"
 [ ! -s "$tmp/json-stderr" ] || fail "list --json wrote to stderr: $(cat "$tmp/json-stderr")"
 printf '%s' "$snapshot" | /usr/bin/python3 -I -c '
 import json, sys
 d = json.load(sys.stdin)
-assert d["schema"] == 1 and set(d) == {"schema", "proj_version", "generated", "skipped", "unreadable", "environments"}
+assert d["schema"] == 2 and set(d) == {"schema", "coset_version", "generated", "skipped", "unreadable", "environments"}
 env = {e["name"]: e for e in d["environments"]}
-assert list(env) == ["jsonother", "jsonproj"], list(env)
-a = env["jsonproj"]
+assert list(env) == ["jsoncoset", "jsonother"], list(env)
+a = env["jsoncoset"]
 assert set(a) == {"name", "scope", "project_root", "bundles", "modules", "library_bundles", "updated"}
 assert a["bundles"] == ["site-defaults"] and a["library_bundles"] == ["pdk-demo"]
 assert a["modules"] == [{"name": "simtool", "version": None}, {"name": "suite-lab", "version": "5"}, {"name": "gcc", "version": "13.3.0"}], a["modules"]
-assert a["scope"] == "private" and a["project_root"].endswith("/jsonproj") and a["updated"].endswith("Z")
+assert a["scope"] == "private" and a["project_root"].endswith("/jsoncoset") and a["updated"].endswith("Z")
 ' || fail "list --json content"
 printf '%s' "$snapshot" | grep -q '3\.1' && fail "list --json leaked a library version"
 # A linked Python environment is reported from the metadata alone: the resolved prefix and its name.
 mkdir -p "$tmp/pyreal/envs/lab-env"; ln -s "$tmp/pyreal/envs/lab-env" "$tmp/pylink"
-json_proj config --env jsonproj python.environment="$tmp/pylink" >/dev/null || fail "python link fixture"
-json_proj config --env jsonother python.environment=lab-name >/dev/null || fail "python name fixture"
+json_coset config --env jsoncoset python.environment="$tmp/pylink" >/dev/null || fail "python link fixture"
+json_coset config --env jsonother python.environment=lab-name >/dev/null || fail "python name fixture"
 pyreal=$(cd "$tmp/pyreal/envs/lab-env" && pwd -P)
-json_proj list --json | PYREAL=$pyreal /usr/bin/python3 -I -c '
+json_coset list --json | PYREAL=$pyreal /usr/bin/python3 -I -c '
 import json, os, sys
 env = {e["name"]: e for e in json.load(sys.stdin)["environments"]}
-assert env["jsonproj"]["python"] == {"manager": "micromamba", "environment": "lab-env", "prefix": os.environ["PYREAL"]}, env["jsonproj"]
+assert env["jsoncoset"]["python"] == {"manager": "micromamba", "environment": "lab-env", "prefix": os.environ["PYREAL"]}, env["jsoncoset"]
 assert env["jsonother"]["python"] == {"manager": "micromamba", "environment": "lab-name"}, env["jsonother"]
 ' || fail "list --json python object"
 printf '%s' "$snapshot" | grep -q "$(id -un)" && fail "list --json leaked a user name"
 # With no shared registry configured, --scope shared is an error, never an empty list.
-json_proj list --json --scope shared >"$tmp/json-shared" 2>/dev/null && fail "list --json --scope shared without a shared registry"
+json_coset list --json --scope shared >"$tmp/json-shared" 2>/dev/null && fail "list --json --scope shared without a shared registry"
 [ ! -s "$tmp/json-shared" ] || fail "list --json --scope shared printed output while failing"
-[ "$(json_proj list --json --under "$tmp/work/jsonother" | /usr/bin/python3 -I -c 'import json,sys; print([e["name"] for e in json.load(sys.stdin)["environments"]])')" = "['jsonother']" ] ||
+[ "$(json_coset list --json --under "$tmp/work/jsonother" | /usr/bin/python3 -I -c 'import json,sys; print([e["name"] for e in json.load(sys.stdin)["environments"]])')" = "['jsonother']" ] ||
   fail "list --json --under"
 printf 'schema = 1\nlibrary_prefixes = ["site-"]\n' >"$tmp/json-site.toml"
-JSON_SITE="$tmp/json-site.toml" json_proj list --json | /usr/bin/python3 -I -c '
+JSON_SITE="$tmp/json-site.toml" json_coset list --json | /usr/bin/python3 -I -c '
 import json, sys
-a = {e["name"]: e for e in json.load(sys.stdin)["environments"]}["jsonproj"]
+a = {e["name"]: e for e in json.load(sys.stdin)["environments"]}["jsoncoset"]
 assert a["library_bundles"] == ["site-defaults"] and a["bundles"] == ["pdk-demo"], a
 ' || fail "list --json library_prefixes"
 mkdir -p "$json_home/envs/broken" && printf 'schema = 2\n' >"$json_home/envs/broken/project.toml"
-json_proj list --json 2>/dev/null | /usr/bin/python3 -I -c 'import json,sys; assert json.load(sys.stdin)["skipped"] == 1' ||
+json_coset list --json 2>/dev/null | /usr/bin/python3 -I -c 'import json,sys; assert json.load(sys.stdin)["skipped"] == 1' ||
   fail "list --json counts invalid environments"
-json_proj list --json 2>&1 >/dev/null | grep -q 'skipped invalid environment' || fail "list --json reports invalid environments on stderr"
-json_proj list --scope shared 2>/dev/null | grep -q 'No environments yet' || fail "list --scope shared in a table"
+json_coset list --json 2>&1 >/dev/null | grep -q 'skipped invalid environment' || fail "list --json reports invalid environments on stderr"
+json_coset list --scope shared 2>/dev/null | grep -q 'No environments yet' || fail "list --scope shared in a table"
 
 # The website's timer: a service with an empty environment, no Lmod, nothing writable.
 timer="$tmp/timer"; mkdir -p "$timer/shared/ledger" "$timer/home" "$timer/work/ledger"
 printf 'schema = 1\nregistry = "%s/private"\nshared_registry = "%s/shared"\ngroup = "%s"\n' "$timer" "$timer" "$(id -gn)" >"$timer/site.toml"
-PROJ_HOME="$timer/ph" PROJ_SITE_CONFIG="$timer/site.toml" PROJ_CONFIG=/nonexistent "$root/bin/proj" create ledger --shared --root "$timer/work/ledger" >/dev/null 2>&1 || {
+COSET_HOME="$timer/ph" COSET_SITE_CONFIG="$timer/site.toml" COSET_CONFIG=/nonexistent "$root/bin/coset" create ledger --shared --root "$timer/work/ledger" >/dev/null 2>&1 || {
   # Without a usable shared group on this host, place the document by hand.
   printf 'schema = 1\n\n[project]\nname = "ledger"\nroot = "%s"\n' "$timer/work/ledger" >"$timer/shared/ledger/project.toml"
 }
-timer_cmd() { env -i PROJ_SITE_CONFIG="$timer/site.toml" PROJ_CONFIG=/nonexistent "$root/bin/proj" list --json --scope shared --under "$timer/work"; }
+timer_cmd() { env -i COSET_SITE_CONFIG="$timer/site.toml" COSET_CONFIG=/nonexistent "$root/bin/coset" list --json --scope shared --under "$timer/work"; }
 tree_before=$(find "$timer" -printf '%T@ %y %p\n' | sort)
 timer_out=$(timer_cmd 2>"$tmp/timer-stderr") || fail "timer command failed: $(cat "$tmp/timer-stderr")"
 [ ! -s "$tmp/timer-stderr" ] || fail "timer command wrote to stderr: $(cat "$tmp/timer-stderr")"
@@ -1278,7 +1281,7 @@ failed_cleanly() { # <description> -- run the timer command, expect failure and 
 }
 mv "$timer/shared" "$timer/shared.away"; failed_cleanly "missing shared registry"; mv "$timer/shared.away" "$timer/shared"
 printf 'schema = 1\nregistry = "%s/private"\n' "$timer" >"$timer/nosite.toml"
-out=$(env -i PROJ_SITE_CONFIG="$timer/nosite.toml" PROJ_CONFIG=/nonexistent "$root/bin/proj" list --json --scope shared 2>/dev/null) && fail "no shared registry configured: exited 0"
+out=$(env -i COSET_SITE_CONFIG="$timer/nosite.toml" COSET_CONFIG=/nonexistent "$root/bin/coset" list --json --scope shared 2>/dev/null) && fail "no shared registry configured: exited 0"
 [ -z "$out" ] || fail "no shared registry configured: printed output"
 if [ "$(id -u)" != 0 ]; then
   chmod 000 "$timer/shared"; failed_cleanly "unreadable shared registry"; chmod 755 "$timer/shared"
@@ -1314,12 +1317,12 @@ module() {
     use|unuse) return 0 ;;
     load)
       case $2 in
-        project/*) remove_base acme; add acme/1.0; add "$2"; export PROJ_ACTIVE=${2#project/} ;;
+        project/*) remove_base acme; add acme/1.0; add "$2"; export COSET_ACTIVE=${2#project/} ;;
         *) remove_base "${2%%/*}"; add "$2" ;;
       esac ;;
     unload)
       case $2 in
-        project/*) remove_exact "$2"; remove_exact acme/1.0; unset PROJ_ACTIVE ;;
+        project/*) remove_exact "$2"; remove_exact acme/1.0; unset COSET_ACTIVE ;;
         *) remove_exact "$2" ;;
       esac ;;
   esac
@@ -1332,18 +1335,18 @@ cat >"$tmp/restore-test.sh" <<'EOF'
 init=$1; env=$2
 . "$RESTORE_FAKE"
 . "$init"
-proj activate "$env" >/dev/null 2>&1 || exit 11
+coset activate "$env" >/dev/null 2>&1 || exit 11
 during=$LOADEDMODULES
 # The record is a plain variable: there while the environment is active (unless switched off),
 # never exported, even when the shell exports every assignment, and gone afterwards.
 if [ "${RECORD-1}" = 1 ]; then
-  [ "${PROJ_LOGIN_MODULES-}" = "${LOGIN-}" ] || [ "${#LOGIN}" -gt 4096 ] || exit 13
-  [ -z "${LOGIN-}" ] || [ "$(sh -c 'printf %s "${PROJ_LOGIN_MODULES-unset}"')" = unset ] || exit 14
+  [ "${COSET_LOGIN_MODULES-}" = "${LOGIN-}" ] || [ "${#LOGIN}" -gt 4096 ] || exit 13
+  [ -z "${LOGIN-}" ] || [ "$(sh -c 'printf %s "${COSET_LOGIN_MODULES-unset}"')" = unset ] || exit 14
 else
-  [ -z "${PROJ_LOGIN_MODULES+set}" ] || exit 15
+  [ -z "${COSET_LOGIN_MODULES+set}" ] || exit 15
 fi
-proj deactivate >/dev/null 2>&1 || exit 12
-[ -z "${PROJ_LOGIN_MODULES+set}" ] || exit 16
+coset deactivate >/dev/null 2>&1 || exit 12
+[ -z "${COSET_LOGIN_MODULES+set}" ] || exit 16
 printf '%s|%s\n' "$during" "$LOADEDMODULES"
 EOF
 cat >"$tmp/restore-repeat.sh" <<'EOF'
@@ -1352,18 +1355,18 @@ init=$1; env=$2
 . "$init"
 sizes=
 for round in 1 2 3 4 5 6 7 8 9 10; do
-  proj activate "$env" >/dev/null 2>&1 || exit 11
-  sizes="$sizes ${#PROJ_LOGIN_MODULES}"
-  proj deactivate >/dev/null 2>&1 || exit 12
-  [ -z "${PROJ_LOGIN_MODULES+set}" ] || exit 16
+  coset activate "$env" >/dev/null 2>&1 || exit 11
+  sizes="$sizes ${#COSET_LOGIN_MODULES}"
+  coset deactivate >/dev/null 2>&1 || exit 12
+  [ -z "${COSET_LOGIN_MODULES+set}" ] || exit 16
 done
 [ "$(printf '%s\n' $sizes | sort -u | wc -l | tr -d ' ')" = 1 ] && echo same || echo "grew:$sizes"
 EOF
-use_proj create restore --root "$tmp/work/useenv" >/dev/null
+use_coset create restore --root "$tmp/work/useenv" >/dev/null
 printf 'schema = 1\n\n[behavior]\nrestore_login_modules = false\n' >"$tmp/restore-off.toml"
 for restore_shell in bash zsh; do
   restore_flags=--norc; [ "$restore_shell" = zsh ] && restore_flags=-f
-  restore_run() { # <script> -- LOGIN, RECORD, ALLEXPORT and PROJ_CONFIG come from the caller
+  restore_run() { # <script> -- LOGIN, RECORD, ALLEXPORT and COSET_CONFIG come from the caller
     RESTORE_FAKE="$tmp/restore-fake.sh" use_env "$restore_shell" "$restore_flags" "$1" "$root/shell/init.$restore_shell" restore
   }
   [ "$(LOGIN='' restore_run "$tmp/restore-test.sh")" = 'acme/1.0:project/restore|' ] || fail "$restore_shell: nothing to restore"
@@ -1372,7 +1375,7 @@ for restore_shell in bash zsh; do
   [ "$(LOGIN='other/9:acme/2.0' restore_run "$tmp/restore-test.sh")" = 'other/9:acme/1.0:project/restore|other/9:acme/2.0' ] ||
     fail "$restore_shell: unrelated login modules must be left alone"
   # Kill switch: with it off the old behaviour returns and nothing is recorded.
-  off=$(LOGIN=acme/2.0 RECORD=0 PROJ_CONFIG="$tmp/restore-off.toml" restore_run "$tmp/restore-test.sh")
+  off=$(LOGIN=acme/2.0 RECORD=0 COSET_CONFIG="$tmp/restore-off.toml" restore_run "$tmp/restore-test.sh")
   [ "$off" = 'acme/1.0:project/restore|' ] || fail "$restore_shell: restore_login_modules = false must not restore: $off"
   # Not exported even under `set -a`; the same size at every activation; gone after each.
   [ "$(LOGIN=acme/2.0 ALLEXPORT=1 restore_run "$tmp/restore-test.sh")" = 'acme/1.0:project/restore|acme/2.0' ] ||
@@ -1393,8 +1396,8 @@ if [ -r /usr/share/lmod/lmod/init/bash ]; then
   : >"$lmod_tree/suite-lab/2.lua"
   printf 'depends_on("acme/2.0")\n' >"$lmod_tree/suite-lab/3.lua"
   lmod_env() { # <name> <category> <json array of modules>
-    use_proj create "$1" --root "$tmp/work/useenv" >/dev/null
-    use_proj config --env "$1" "modules.$2=$3" >/dev/null
+    use_coset create "$1" --root "$tmp/work/useenv" >/dev/null
+    use_coset config --env "$1" "modules.$2=$3" >/dev/null
   }
   lmod_env lmodpin application '["acme/1.0"]'
   lmod_env lmodbare application '["acme"]'
@@ -1404,12 +1407,12 @@ if [ -r /usr/share/lmod/lmod/init/bash ]; then
   lmod_env lmodsuitepin application '["suite-lab/3"]'
   cat >"$tmp/restore-lmod.sh" <<'EOF'
 . /usr/share/lmod/lmod/init/bash
-export MODULEPATH=$1 PROJ_PROMPT=off
+export MODULEPATH=$1 COSET_PROMPT=off
 . "$2/shell/init.bash"
 login=$3; env=$4
 for m in $login; do module load "$m" >/dev/null 2>&1; done
-proj activate "$env" >/dev/null 2>&1 || exit 11
-proj deactivate >/dev/null 2>&1 || exit 12
+coset activate "$env" >/dev/null 2>&1 || exit 11
+coset deactivate >/dev/null 2>&1 || exit 12
 printf '%s\n' "${LOADEDMODULES-}"
 EOF
   restore_lmod() { use_env bash --norc --noprofile "$tmp/restore-lmod.sh" "$lmod_tree" "$root" "$1" "$2" 2>&1 | tail -1; }
@@ -1422,10 +1425,10 @@ EOF
     [ "$got" = "$expected" ] || fail "real Lmod: login '$login_modules' with $environment must end as '$expected', not '$got'"
   done
   # With the kill switch off, the displaced module is not put back.
-  got=$(PROJ_CONFIG="$tmp/restore-off.toml" restore_lmod acme/2.0 lmodpin)
+  got=$(COSET_CONFIG="$tmp/restore-off.toml" restore_lmod acme/2.0 lmodpin)
   [ -z "$got" ] || fail "real Lmod: restore_login_modules = false must not restore (left '$got')"
 fi
-pass "proj list --json and proj catalog are read-only and library-free, and deactivation restores the login's modules"
+pass "coset list --json and coset catalog are read-only and library-free, and deactivation restores the login's modules"
 
 # The active environment is reloaded in the shell, in both adapters.
 cat >"$tmp/use-adapter.sh" <<'EOF'
@@ -1436,19 +1439,19 @@ module() {
   return 0
 }
 . "$init"
-export PROJ_ACTIVE=$active
+export COSET_ACTIVE=$active
 case $scenario in
-  ok|fail) proj use "$6" ;;
-  other) proj use "$6" --env "$target" ;;
+  ok|fail) coset use "$6" ;;
+  other) coset use "$6" --env "$target" ;;
 esac
 exit $?
 EOF
 for use_shell in bash zsh; do
   use_flags=--norc; [ "$use_shell" = zsh ] && use_flags=-f
   for scenario in ok fail other; do
-    use_proj create "act_${scenario}_$use_shell" --root "$tmp/work/useenv" >/dev/null
+    use_coset create "act_${scenario}_$use_shell" --root "$tmp/work/useenv" >/dev/null
   done
-  use_proj create "tgt_$use_shell" --root "$tmp/work/useenv" >/dev/null
+  use_coset create "tgt_$use_shell" --root "$tmp/work/useenv" >/dev/null
   run_adapter() { # run_adapter <scenario> <active> <target> <module>
     : >"$tmp/use-$use_shell.log"
     use_env "$use_shell" "$use_flags" "$tmp/use-adapter.sh" "$root/shell/init.$use_shell" \
@@ -1471,98 +1474,98 @@ module load project/act_ok_$use_shell" ] || fail "$use_shell: reload sequence: $
   [ ! -s "$tmp/use-$use_shell.log" ] || fail "$use_shell: another environment must not touch the shell"
   [ "$(modules_of "tgt_$use_shell" application)" = '["simtool/20.1"]' ] || fail "$use_shell: other environment change"
 done
-if use_env env PROJ_ACTIVE=useenv "$root/bin/proj" use simtool/21.1 2>&1 | grep -q 'Reactivate to apply it here'; then :; else
+if use_env env COSET_ACTIVE=useenv "$root/bin/coset" use simtool/21.1 2>&1 | grep -q 'Reactivate to apply it here'; then :; else
   fail "use through the bare executable explains how to apply the change"
 fi
-pass "proj use and unuse resolve names, check access, replace conflicts, and reload the active environment"
+pass "coset use and unuse resolve names, check access, replace conflicts, and reload the active environment"
 
-# The [proj:<name>] prompt segment, in both adapters.
+# The [coset:<name>] prompt segment, in both adapters.
 cat >"$tmp/prompt-test.bash" <<'EOF'
 . "$1/shell/init.bash"
 plain() { printf '%s' "$1" | sed -e 's/[\x01\x02]//g' -e 's/\x1b\[[0-9;]*m//g'; }
-unset NO_COLOR PROJ_PROMPT
+unset NO_COLOR COSET_PROMPT
 PS1='PROMPT> '
-unset PROJ_ACTIVE; _proj_prompt_update
-[ -z "$PROJ_PROMPT_SEGMENT" ] && [ "$(plain "${PS1@P}")" = 'PROMPT> ' ] || exit 1
-PROJ_ACTIVE=maple; _proj_prompt_update
-[ "$(plain "${PS1@P}")" = '[proj:maple] PROMPT> ' ] || exit 2
+unset COSET_ACTIVE; _coset_prompt_update
+[ -z "$COSET_PROMPT_SEGMENT" ] && [ "$(plain "${PS1@P}")" = 'PROMPT> ' ] || exit 1
+COSET_ACTIVE=maple; _coset_prompt_update
+[ "$(plain "${PS1@P}")" = '[coset:maple] PROMPT> ' ] || exit 2
 after_first=$PS1
-_proj_prompt_update; _proj_prompt_update
+_coset_prompt_update; _coset_prompt_update
 [ "$PS1" = "$after_first" ] || exit 3
-unset PROJ_ACTIVE; _proj_prompt_update
+unset COSET_ACTIVE; _coset_prompt_update
 [ "$(plain "${PS1@P}")" = 'PROMPT> ' ] || exit 4
-PS1='before ${PROJ_PROMPT_SEGMENT}after> '; kept=$PS1
-PROJ_ACTIVE=x; _proj_prompt_update
-[ "$PS1" = "$kept" ] && [ "$(plain "${PS1@P}")" = 'before [proj:x]after> ' ] || exit 5
-PS1='plain> '; PROJ_PROMPT=off; _proj_prompt_update
-[ "$PS1" = 'plain> ' ] && [ -n "$PROJ_PROMPT_SEGMENT" ] || exit 6
-unset PROJ_PROMPT
-PS1='p> '; NO_COLOR=1; _proj_prompt_update
-[ "$PROJ_PROMPT_SEGMENT" = '[proj:x]' ] || exit 7
+PS1='before ${COSET_PROMPT_SEGMENT}after> '; kept=$PS1
+COSET_ACTIVE=x; _coset_prompt_update
+[ "$PS1" = "$kept" ] && [ "$(plain "${PS1@P}")" = 'before [coset:x]after> ' ] || exit 5
+PS1='plain> '; COSET_PROMPT=off; _coset_prompt_update
+[ "$PS1" = 'plain> ' ] && [ -n "$COSET_PROMPT_SEGMENT" ] || exit 6
+unset COSET_PROMPT
+PS1='p> '; NO_COLOR=1; _coset_prompt_update
+[ "$COSET_PROMPT_SEGMENT" = '[coset:x]' ] || exit 7
 unset NO_COLOR
-shopt -u promptvars; PS1='nopv> '; _proj_prompt_update
+shopt -u promptvars; PS1='nopv> '; _coset_prompt_update
 [ "$PS1" = 'nopv> ' ] || exit 8
 EOF
 bash --norc --noprofile "$tmp/prompt-test.bash" "$root" || fail "Bash prompt segment (step $?)"
 [ "$(bash --norc --noprofile -c 'PROMPT_COMMAND="echo hi"; . "$1/shell/init.bash"; printf "%s" "$PROMPT_COMMAND"' bash "$root" |
-  grep -o _proj_prompt_update | wc -l)" = 1 ] || fail "prompt hook with a string PROMPT_COMMAND"
+  grep -o _coset_prompt_update | wc -l)" = 1 ] || fail "prompt hook with a string PROMPT_COMMAND"
 bash --norc --noprofile -c '
   PROMPT_COMMAND=(first second); . "$1/shell/init.bash"
-  [[ " ${PROMPT_COMMAND[*]} " == *" _proj_setup_mamba_alias first second _proj_prompt_update "* ]]
+  [[ " ${PROMPT_COMMAND[*]} " == *" _coset_setup_mamba_alias first second _coset_prompt_update "* ]]
 ' bash "$root" || fail "prompt hook with an array PROMPT_COMMAND"
 cat >"$tmp/prompt-test.zsh" <<'EOF'
 source "$1/shell/init.zsh"
 plain() { print -P -- "$1" | sed 's/\x1b\[[0-9;]*m//g'; }
-unset NO_COLOR PROJ_PROMPT DOTS_PROMPT
+unset NO_COLOR COSET_PROMPT DOTS_PROMPT
 PROMPT='PROMPT> '
-unset PROJ_ACTIVE; _proj_prompt_update
-[[ $PROMPT == 'PROMPT> ' && -z $PROJ_PROMPT_SEGMENT ]] || exit 1
-PROJ_ACTIVE=maple; _proj_prompt_update
-[[ "$(plain "$PROMPT")" == '[proj:maple] PROMPT> ' ]] || exit 2
-_proj_prompt_update; _proj_prompt_update
-[[ "$(plain "$PROMPT")" == '[proj:maple] PROMPT> ' ]] || exit 3
-unset PROJ_ACTIVE; _proj_prompt_update
+unset COSET_ACTIVE; _coset_prompt_update
+[[ $PROMPT == 'PROMPT> ' && -z $COSET_PROMPT_SEGMENT ]] || exit 1
+COSET_ACTIVE=maple; _coset_prompt_update
+[[ "$(plain "$PROMPT")" == '[coset:maple] PROMPT> ' ]] || exit 2
+_coset_prompt_update; _coset_prompt_update
+[[ "$(plain "$PROMPT")" == '[coset:maple] PROMPT> ' ]] || exit 3
+unset COSET_ACTIVE; _coset_prompt_update
 [[ $PROMPT == 'PROMPT> ' ]] || exit 4
-PROJ_ACTIVE=x; _proj_prompt_update; PROMPT='rebuilt> '; _proj_prompt_update
-[[ "$(plain "$PROMPT")" == '[proj:x] rebuilt> ' ]] || exit 5
-unset PROJ_ACTIVE; _proj_prompt_update
-PROMPT='dots> '; dots_prompt_apply() { :; }; PROJ_ACTIVE=y; _proj_prompt_update
-[[ $PROMPT == 'dots> ' && -n $PROJ_PROMPT_SEGMENT ]] || exit 6
-DOTS_PROMPT=never; _proj_prompt_update
-[[ "$(plain "$PROMPT")" == '[proj:y] dots> ' ]] || exit 7
-PROMPT='off> '; PROJ_PROMPT=off; _proj_prompt_update
+COSET_ACTIVE=x; _coset_prompt_update; PROMPT='rebuilt> '; _coset_prompt_update
+[[ "$(plain "$PROMPT")" == '[coset:x] rebuilt> ' ]] || exit 5
+unset COSET_ACTIVE; _coset_prompt_update
+PROMPT='dots> '; dots_prompt_apply() { :; }; COSET_ACTIVE=y; _coset_prompt_update
+[[ $PROMPT == 'dots> ' && -n $COSET_PROMPT_SEGMENT ]] || exit 6
+DOTS_PROMPT=never; _coset_prompt_update
+[[ "$(plain "$PROMPT")" == '[coset:y] dots> ' ]] || exit 7
+PROMPT='off> '; COSET_PROMPT=off; _coset_prompt_update
 [[ $PROMPT == 'off> ' ]] || exit 8
 EOF
 zsh -f -i "$tmp/prompt-test.zsh" "$root" >/dev/null 2>&1 || fail "Zsh prompt segment (step $?)"
-pass "the prompt shows [proj:<name>] while an environment is active, in Bash and Zsh"
+pass "the prompt shows [coset:<name>] while an environment is active, in Bash and Zsh"
 
 # Prompt tokens: emoji in the marker for a Python or wolf environment, read at every
-# prompt; the Python manager's own prefix is off only while proj is active.
+# prompt; the Python manager's own prefix is off only while coset is active.
 snake=$(printf '\360\237\220\215'); wolf_glyph=$(printf '\360\237\220\272')
 pt_env() {
-  LC_ALL=C.UTF-8 TERM=xterm PROJ_HOME="$tmp/pt-home" PROJ_CACHE_HOME="$tmp/pt-cache" \
-    PROJ_PYTHON_MANAGER=conda PROJ_SITE_CONFIG="$tmp/none.toml" "$@"
+  LC_ALL=C.UTF-8 TERM=xterm COSET_HOME="$tmp/pt-home" COSET_CACHE_HOME="$tmp/pt-cache" \
+    COSET_PYTHON_MANAGER=conda COSET_SITE_CONFIG="$tmp/none.toml" "$@"
 }
 mkdir -p "$tmp/pt-root"
 for pt_name in pt ptbad; do
-  pt_env env PROJ_CONFIG="$tmp/none.toml" "$root/bin/proj" create "$pt_name" --root "$tmp/pt-root" >/dev/null ||
+  pt_env env COSET_CONFIG="$tmp/none.toml" "$root/bin/coset" create "$pt_name" --root "$tmp/pt-root" >/dev/null ||
     fail "prompt token fixture"
 done
-pt_env env PROJ_CONFIG="$tmp/none.toml" "$root/bin/proj" config --env pt python.environment=ptenv >/dev/null
-pt_env env PROJ_CONFIG="$tmp/none.toml" "$root/bin/proj" config --env ptbad python.environment=bad >/dev/null
+pt_env env COSET_CONFIG="$tmp/none.toml" "$root/bin/coset" config --env pt python.environment=ptenv >/dev/null
+pt_env env COSET_CONFIG="$tmp/none.toml" "$root/bin/coset" config --env ptbad python.environment=bad >/dev/null
 printf 'schema = 1\n\n[prompt]\nshow_tokens = false\n' >"$tmp/pt-notokens.toml"
 printf 'schema = 1\n\n[prompt]\nhide_manager_prefix = false\n' >"$tmp/pt-keep.toml"
 printf 'schema = 1\n\n[prompt]\nplain = true\n' >"$tmp/pt-plain.toml"
 cat >"$tmp/prompt-tokens.sh" <<'EOF'
 init=$1; kind=$2; mode=$3; env=${4:-pt}
-unset NO_COLOR PROJ_PLAIN_PROMPT DOTS_PROMPT MAMBA_CHANGEPS1 WOLF_ACTIVE_ENV
-[ "$mode" = promptoff ] && export PROJ_PROMPT=off || unset PROJ_PROMPT
+unset NO_COLOR COSET_PLAIN_PROMPT DOTS_PROMPT MAMBA_CHANGEPS1 WOLF_ACTIVE_ENV
+[ "$mode" = promptoff ] && export COSET_PROMPT=off || unset COSET_PROMPT
 export CONDA_CHANGEPS1=true   # the person's own value
 check() { [ "$2" = "$3" ] || { printf 'step %s: got [%s] want [%s]\n' "$1" "$2" "$3" >&2; exit 1; }; }
 module() {
   case $1 in
-    load) export PROJ_ACTIVE=${2#project/} PROJ_MODULE=$2 ;;
-    unload) unset PROJ_ACTIVE PROJ_MODULE ;;
+    load) export COSET_ACTIVE=${2#project/} COSET_MODULE=$2 ;;
+    unload) unset COSET_ACTIVE COSET_MODULE ;;
   esac
   return 0
 }
@@ -1592,106 +1595,106 @@ else
   ps_get() { printf '%s' "$PS1"; }; ps_set() { PS1=$1; }
   render() { printf '%s' "${PS1@P}" | sed -e 's/[\x01\x02]//g' -e 's/\x1b\[[0-9;]*m//g'; printf '\n'; }
 fi
-segment() { _proj_prompt_update; printf '%s' "$PROJ_PROMPT_SEGMENT" | sed -e 's/[\x01\x02]//g' -e 's/\x1b\[[0-9;]*m//g' -e 's/%F{[a-z0-9]*}//g' -e 's/%f//g'; printf '\n'; }
-now() { _proj_prompt_update; render; }
+segment() { _coset_prompt_update; printf '%s' "$COSET_PROMPT_SEGMENT" | sed -e 's/[\x01\x02]//g' -e 's/\x1b\[[0-9;]*m//g' -e 's/%F{[a-z0-9]*}//g' -e 's/%f//g'; printf '\n'; }
+now() { _coset_prompt_update; render; }
 ps_set 'own> '
 conda activate outer
-check 1 "$(now)" '(outer) own> '                 # outside proj: conda's own prefix, as today
-check 2 "${CONDA_CHANGEPS1-unset}" true           # and proj has touched nothing
-proj activate "$env" >/dev/null 2>&1; code=$?
+check 1 "$(now)" '(outer) own> '                 # outside coset: conda's own prefix, as today
+check 2 "${CONDA_CHANGEPS1-unset}" true           # and coset has touched nothing
+coset activate "$env" >/dev/null 2>&1; code=$?
 if [ "$mode" = fail ]; then
   [ $code -ne 0 ] || { echo "a failing Python activation must fail" >&2; exit 1; }
-  check 3 "${CONDA_CHANGEPS1-unset}/${MAMBA_CHANGEPS1-unset}/${PROJ_PROMPT_TOKENS-unset}" 'true/unset/unset'
+  check 3 "${CONDA_CHANGEPS1-unset}/${MAMBA_CHANGEPS1-unset}/${COSET_PROMPT_TOKENS-unset}" 'true/unset/unset'
   check 4 "$(now)" '(outer) own> '
   exit 0
 fi
-[ $code -eq 0 ] || { echo "proj activate failed ($code)" >&2; exit 1; }
+[ $code -eq 0 ] || { echo "coset activate failed ($code)" >&2; exit 1; }
 case $mode in
   notokens)
-    check 5 "$(now)" '[proj:pt] (ptenv) (outer) own> '
-    check 6 "${PROJ_PROMPT_TOKENS-unset}/${CONDA_CHANGEPS1-unset}" 'unset/true'
-    check 7 "$(segment)" '[proj:pt]' ;;
+    check 5 "$(now)" '[coset:pt] (ptenv) (outer) own> '
+    check 6 "${COSET_PROMPT_TOKENS-unset}/${CONDA_CHANGEPS1-unset}" 'unset/true'
+    check 7 "$(segment)" '[coset:pt]' ;;
   keep)
-    check 5 "${CONDA_CHANGEPS1-unset}/${PROJ_PROMPT_TOKENS-unset}" 'true/python wolf'
-    check 6 "$(segment)" "[proj:pt $PT_SNAKE]" ;;
+    check 5 "${CONDA_CHANGEPS1-unset}/${COSET_PROMPT_TOKENS-unset}" 'true/python wolf'
+    check 6 "$(segment)" "[coset:pt $PT_SNAKE]" ;;
   promptoff)
-    check 5 "${CONDA_CHANGEPS1-unset}/${PROJ_PROMPT_TOKENS-unset}" 'true/unset' ;;
+    check 5 "${CONDA_CHANGEPS1-unset}/${COSET_PROMPT_TOKENS-unset}" 'true/unset' ;;
   plainconfig)
-    check 5 "$(segment)" '[proj:pt py]' ;;
+    check 5 "$(segment)" '[coset:pt py]' ;;
   dots)
-    check 5 "${CONDA_CHANGEPS1-unset}/${PROJ_PROMPT_TOKENS-unset}" 'true/unset' ;;
+    check 5 "${CONDA_CHANGEPS1-unset}/${COSET_PROMPT_TOKENS-unset}" 'true/unset' ;;
   default|dotsnever)
-    check 5 "${PROJ_PROMPT_TOKENS-unset}" 'python wolf'
-    check 6 "$(sh -c 'printf %s "$PROJ_PROMPT_TOKENS/$CONDA_CHANGEPS1/$MAMBA_CHANGEPS1"')" 'python wolf/false/false'
-    # The token is evaluated at the prompt. Python is there because proj activated it.
-    check 7 "$(now)" "[proj:pt $PT_SNAKE] (outer) own> "
-    # conda's prefix stays off inside proj, for an environment activated here too.
+    check 5 "${COSET_PROMPT_TOKENS-unset}" 'python wolf'
+    check 6 "$(sh -c 'printf %s "$COSET_PROMPT_TOKENS/$CONDA_CHANGEPS1/$MAMBA_CHANGEPS1"')" 'python wolf/false/false'
+    # The token is evaluated at the prompt. Python is there because coset activated it.
+    check 7 "$(now)" "[coset:pt $PT_SNAKE] (outer) own> "
+    # conda's prefix stays off inside coset, for an environment activated here too.
     conda activate inner
-    check 8 "$(now)" "[proj:pt $PT_SNAKE] (outer) own> "
+    check 8 "$(now)" "[coset:pt $PT_SNAKE] (outer) own> "
     export WOLF_ACTIVE_ENV=maple
-    check 9 "$(now)" "[proj:pt $PT_SNAKE $PT_WOLF] (outer) own> "
+    check 9 "$(now)" "[coset:pt $PT_SNAKE $PT_WOLF] (outer) own> "
     unset WOLF_ACTIVE_ENV
-    check 10 "$(now)" "[proj:pt $PT_SNAKE] (outer) own> "
+    check 10 "$(now)" "[coset:pt $PT_SNAKE] (outer) own> "
     conda deactivate
     # The plain form: asked for, a console or dumb terminal, or no UTF-8 locale.
-    check 11 "$(PROJ_PLAIN_PROMPT=1 now)" '[proj:pt py] (outer) own> '
-    check 12 "$(TERM=dumb now)" '[proj:pt py] (outer) own> '
-    check 13 "$(TERM=linux now)" '[proj:pt py] (outer) own> '
-    check 14 "$(LC_ALL=C now)" '[proj:pt py] (outer) own> '
-    check 15 "$(PROJ_PLAIN_PROMPT=0 now)" "[proj:pt $PT_SNAKE] (outer) own> "
-    NO_COLOR=1 _proj_prompt_update
-    check 16 "$PROJ_PROMPT_SEGMENT" "[proj:pt $PT_SNAKE]"
+    check 11 "$(COSET_PLAIN_PROMPT=1 now)" '[coset:pt py] (outer) own> '
+    check 12 "$(TERM=dumb now)" '[coset:pt py] (outer) own> '
+    check 13 "$(TERM=linux now)" '[coset:pt py] (outer) own> '
+    check 14 "$(LC_ALL=C now)" '[coset:pt py] (outer) own> '
+    check 15 "$(COSET_PLAIN_PROMPT=0 now)" "[coset:pt $PT_SNAKE] (outer) own> "
+    NO_COLOR=1 _coset_prompt_update
+    check 16 "$COSET_PROMPT_SEGMENT" "[coset:pt $PT_SNAKE]"
     unset NO_COLOR ;;
 esac
-proj deactivate >/dev/null 2>&1 || { echo "proj deactivate failed" >&2; exit 1; }
+coset deactivate >/dev/null 2>&1 || { echo "coset deactivate failed" >&2; exit 1; }
 check 20 "${CONDA_CHANGEPS1-unset}/${MAMBA_CHANGEPS1-unset}" 'true/unset'
-check 21 "${PROJ_PROMPT_TOKENS-unset}/${PROJ_PROMPT_TABLE-unset}/${_PROJ_SAVED_CONDA_CHANGEPS1-unset}" 'unset/unset/unset'
+check 21 "${COSET_PROMPT_TOKENS-unset}/${COSET_PROMPT_TABLE-unset}/${_COSET_SAVED_CONDA_CHANGEPS1-unset}" 'unset/unset/unset'
 case $mode in default|dotsnever|plainconfig) ;; *) exit 0 ;; esac
-_proj_prompt_update   # the hook runs in the shell itself at every prompt
+_coset_prompt_update   # the hook runs in the shell itself at every prompt
 check 22 "$(now)" '(outer) own> '
 conda activate later
-check 23 "$(now)" '(later) (outer) own> '        # outside proj again: conda's own prefix
+check 23 "$(now)" '(later) (outer) own> '        # outside coset again: conda's own prefix
 EOF
 export PT_SNAKE=$snake PT_WOLF=$wolf_glyph
 for pt_shell in bash zsh; do
   pt_flags='--norc --noprofile'; [ "$pt_shell" = zsh ] && pt_flags='-f -i'
   pt_run() { # pt_run <mode> [config] [env]
-    pt_env env PROJ_CONFIG="${2:-$tmp/none.toml}" $pt_shell $pt_flags "$tmp/prompt-tokens.sh" \
+    pt_env env COSET_CONFIG="${2:-$tmp/none.toml}" $pt_shell $pt_flags "$tmp/prompt-tokens.sh" \
       "$root/shell/init.$pt_shell" "$pt_shell" "$1" "${3:-pt}" 2>&1
   }
   out=$(pt_run default) || fail "$pt_shell prompt tokens: $out"
   out=$(pt_run notokens "$tmp/pt-notokens.toml") || fail "$pt_shell prompt tokens off: $out"
   out=$(pt_run keep "$tmp/pt-keep.toml") || fail "$pt_shell keeping the manager prefix: $out"
   out=$(pt_run plainconfig "$tmp/pt-plain.toml") || fail "$pt_shell plain tokens by configuration: $out"
-  out=$(pt_run promptoff) || fail "$pt_shell PROJ_PROMPT=off: $out"
+  out=$(pt_run promptoff) || fail "$pt_shell COSET_PROMPT=off: $out"
   if [ "$pt_shell" = zsh ]; then
     out=$(pt_run dots) || fail "zsh: a framework that draws the badge keeps the manager prefix: $out"
-    out=$(pt_run dotsnever) || fail "zsh: DOTS_PROMPT=never lets proj draw the tokens: $out"
+    out=$(pt_run dotsnever) || fail "zsh: DOTS_PROMPT=never lets coset draw the tokens: $out"
   fi
   out=$(pt_run fail "" ptbad) || fail "$pt_shell failed Python activation restores the prefix switch: $out"
 done
 
-# The real micromamba: with the switch proj sets it adds no prefix; without it, it does.
+# The real micromamba: with the switch coset sets it adds no prefix; without it, it does.
 if command -v micromamba >/dev/null 2>&1; then
   mkdir -p "$tmp/mm-root" "$tmp/mm-prefix/conda-meta"
   cat >"$tmp/mm-test.sh" <<'EOF'
 init=$1; kind=$2; prefix=$3
 export MAMBA_ROOT_PREFIX=$4 LC_ALL=C.UTF-8 TERM=xterm
-unset MAMBA_CHANGEPS1 CONDA_CHANGEPS1 PROJ_PROMPT
+unset MAMBA_CHANGEPS1 CONDA_CHANGEPS1 COSET_PROMPT
 eval "$(micromamba shell hook -s "$kind")"
 . "$init"
 if [ "$kind" = zsh ]; then ps_get() { printf '%s' "$PROMPT"; }; ps_set() { PROMPT=$1; }
 else ps_get() { printf '%s' "$PS1"; }; ps_set() { PS1=$1; }; fi
 ps_set 'own> '
-_proj_prompt_begin 'python|x|py|CONDA_PREFIX' 1
+_coset_prompt_begin 'python|x|py|CONDA_PREFIX' 1
 micromamba activate "$prefix" || exit 1
-[ "$(ps_get)" = 'own> ' ] || { echo "inside proj: [$(ps_get)]" >&2; exit 2; }
+[ "$(ps_get)" = 'own> ' ] || { echo "inside coset: [$(ps_get)]" >&2; exit 2; }
 micromamba deactivate
 [ "$(ps_get)" = 'own> ' ] || { echo "after deactivate: [$(ps_get)]" >&2; exit 3; }
-_proj_prompt_end
+_coset_prompt_end
 [ -z "${MAMBA_CHANGEPS1+set}" ] || exit 4
 micromamba activate "$prefix" || exit 5
-case $(ps_get) in "($prefix) own> ") ;; *) echo "outside proj: [$(ps_get)]" >&2; exit 6 ;; esac
+case $(ps_get) in "($prefix) own> ") ;; *) echo "outside coset: [$(ps_get)]" >&2; exit 6 ;; esac
 EOF
   for mm_shell in bash zsh; do
     mm_flags='--norc --noprofile'; [ "$mm_shell" = zsh ] && mm_flags='-f -i'
@@ -1699,100 +1702,100 @@ EOF
       "$tmp/mm-prefix" "$tmp/mm-root" 2>&1) || fail "$mm_shell: real micromamba and the prompt prefix switch: $out"
   done
 fi
-pass "prompt tokens appear and disappear at the prompt, the manager prefix is off only inside proj, and the plain form works"
+pass "prompt tokens appear and disappear at the prompt, the manager prefix is off only inside coset, and the plain form works"
 
-# proj upgrade against a fake GitHub: file:// archives of this tree at other versions.
+# coset upgrade against a fake GitHub: file:// archives of this tree at other versions.
 upgrade_remote="$tmp/remote"
 make_remote() { # make_remote <ref> <version>
   stage="$tmp/remote-stage-$1"
-  mkdir -p "$stage/proj-$1" "$upgrade_remote/owner/name/archive"
-  for item in bin proj shell share templates docs README.md skills install.sh; do
-    cp -R "$root/$item" "$stage/proj-$1/$item"
+  mkdir -p "$stage/coset-$1" "$upgrade_remote/owner/name/archive"
+  for item in bin coset shell share templates docs README.md skills install.sh; do
+    cp -R "$root/$item" "$stage/coset-$1/$item"
   done
   find "$stage" -name __pycache__ -prune -exec rm -rf {} +
-  sed -i "s/^__version__ = .*/__version__ = \"$2\"/" "$stage/proj-$1/proj/__init__.py"
-  tar -czf "$upgrade_remote/owner/name/archive/$1.tar.gz" -C "$stage" "proj-$1"
+  sed -i "s/^__version__ = .*/__version__ = \"$2\"/" "$stage/coset-$1/coset/__init__.py"
+  tar -czf "$upgrade_remote/owner/name/archive/$1.tar.gz" -C "$stage" "coset-$1"
 }
 make_remote master 99.0.0
 make_remote old 0.0.1
 up_home="$tmp/up-home"
-up_prefix="$tmp/opt-up/proj"
+up_prefix="$tmp/opt-up/coset"
 mkdir -p "$up_home"
-remote_env() { PROJ_UPGRADE_BASE="file://$upgrade_remote" HOME="$up_home" "$@"; }
-PROJ_REPO=owner/name PROJ_REF=master HOME="$up_home" SHELL=/bin/bash \
+remote_env() { COSET_UPGRADE_BASE="file://$upgrade_remote" HOME="$up_home" "$@"; }
+COSET_REPO=owner/name COSET_REF=master HOME="$up_home" SHELL=/bin/bash \
   sh "$root/install.sh" --yes --mode private --prefix "$up_prefix" --no-init \
   --no-install-deps >/dev/null 2>&1 || fail "baseline installation for upgrade tests"
 grep -q '^repo = "owner/name"$' "$up_prefix/etc/source.toml" || fail "installer records the source"
 printf '# kept across upgrades\n' >>"$up_prefix/etc/config.toml"
 mkdir -p "$up_prefix/libexec" && printf 'x\n' >"$up_prefix/libexec/sentinel"
 
-if upgrade_check=$(remote_env "$up_prefix/bin/proj" upgrade --check 2>&1); then
+if upgrade_check=$(remote_env "$up_prefix/bin/coset" upgrade --check 2>&1); then
   fail "upgrade --check must exit 1 when an update is available"
 fi
 printf '%s\n' "$upgrade_check" | grep -q '99.0.0 is available' || fail "upgrade --check message"
-if remote_env "$up_prefix/bin/proj" upgrade </dev/null >/dev/null 2>"$tmp/up-error"; then
+if remote_env "$up_prefix/bin/coset" upgrade </dev/null >/dev/null 2>"$tmp/up-error"; then
   fail "upgrade proceeded without confirmation"
 fi
 grep -q 'without confirmation' "$tmp/up-error" || fail "upgrade confirmation message"
-[ "$("$up_prefix/bin/proj" --version)" = "proj $version" ] || fail "refused upgrade changed the version"
+[ "$("$up_prefix/bin/coset" --version)" = "coset $version" ] || fail "refused upgrade changed the version"
 if [ "$(id -u)" != 0 ]; then
   chmod a-w "$up_prefix"
-  if remote_env "$up_prefix/bin/proj" upgrade --yes >/dev/null 2>"$tmp/up-error"; then
+  if remote_env "$up_prefix/bin/coset" upgrade --yes >/dev/null 2>"$tmp/up-error"; then
     chmod u+w "$up_prefix"
     fail "upgrade wrote to a read-only installation"
   fi
   chmod u+w "$up_prefix"
   grep -q 'cannot write' "$tmp/up-error" || fail "upgrade permission message"
 fi
-if "$root/bin/proj" upgrade --yes >/dev/null 2>"$tmp/up-error"; then
+if "$root/bin/coset" upgrade --yes >/dev/null 2>"$tmp/up-error"; then
   fail "upgrade accepted a git checkout"
 fi
 grep -q 'git checkout\|not installed by install.sh' "$tmp/up-error" || fail "checkout upgrade message"
 
-remote_env "$up_prefix/bin/proj" upgrade --yes >"$tmp/up-output" 2>&1 || fail "upgrade: $(tail -5 "$tmp/up-output")"
-[ "$("$up_prefix/bin/proj" --version)" = "proj 99.0.0" ] || fail "upgraded version"
+remote_env "$up_prefix/bin/coset" upgrade --yes >"$tmp/up-output" 2>&1 || fail "upgrade: $(tail -5 "$tmp/up-output")"
+[ "$("$up_prefix/bin/coset" --version)" = "coset 99.0.0" ] || fail "upgraded version"
 grep -q 'kept across upgrades' "$up_prefix/etc/config.toml" || fail "upgrade replaced the configuration"
 [ -f "$up_prefix/libexec/sentinel" ] || fail "upgrade removed libexec"
 [ ! -e "$up_home/.bashrc" ] && [ ! -e "$up_home/.zshrc" ] || fail "upgrade touched shell startup files"
-grep -q "__version__ = \"$version\"" "$up_prefix/.previous/proj/__init__.py" ||
+grep -q "__version__ = \"$version\"" "$up_prefix/.previous/coset/__init__.py" ||
   fail "upgrade did not keep the previous version"
-[ "$(cat "$up_prefix/.previous/.proj-install")" = "$version" ] || fail "previous version marker"
-[ -f "$up_prefix/skills/proj-python/SKILL.md" ] || fail "upgrade did not install the skills"
-remote_env "$up_prefix/bin/proj" upgrade --check >/dev/null || fail "upgrade --check after upgrading"
-remote_env "$up_prefix/bin/proj" upgrade --yes 2>&1 | grep -q 'already up to date' ||
+[ "$(cat "$up_prefix/.previous/.coset-install")" = "$version" ] || fail "previous version marker"
+[ -f "$up_prefix/skills/coset-python/SKILL.md" ] || fail "upgrade did not install the skills"
+remote_env "$up_prefix/bin/coset" upgrade --check >/dev/null || fail "upgrade --check after upgrading"
+remote_env "$up_prefix/bin/coset" upgrade --yes 2>&1 | grep -q 'already up to date' ||
   fail "upgrade to the same version"
-remote_env "$up_prefix/bin/proj" upgrade --yes --force 2>&1 | grep -q 'Upgrade proj 99.0.0 -> 99.0.0' ||
+remote_env "$up_prefix/bin/coset" upgrade --yes --force 2>&1 | grep -q 'Upgrade coset 99.0.0 -> 99.0.0' ||
   fail "forced reinstall"
-if remote_env "$up_prefix/bin/proj" upgrade --ref old --yes >/dev/null 2>"$tmp/up-error"; then
+if remote_env "$up_prefix/bin/coset" upgrade --ref old --yes >/dev/null 2>"$tmp/up-error"; then
   fail "upgrade silently downgraded"
 fi
 grep -q 'is newer than' "$tmp/up-error" || fail "downgrade message"
-remote_env "$up_prefix/bin/proj" upgrade --ref old --yes --force >/dev/null 2>&1 || fail "forced downgrade"
-[ "$("$up_prefix/bin/proj" --version)" = "proj 0.0.1" ] || fail "downgraded version"
-if remote_env "$up_prefix/bin/proj" upgrade --ref nosuchref --yes >/dev/null 2>"$tmp/up-error"; then
+remote_env "$up_prefix/bin/coset" upgrade --ref old --yes --force >/dev/null 2>&1 || fail "forced downgrade"
+[ "$("$up_prefix/bin/coset" --version)" = "coset 0.0.1" ] || fail "downgraded version"
+if remote_env "$up_prefix/bin/coset" upgrade --ref nosuchref --yes >/dev/null 2>"$tmp/up-error"; then
   fail "upgrade accepted a missing ref"
 fi
 grep -q 'cannot download' "$tmp/up-error" || fail "missing ref message"
 
 # A shared installation stays shared across an upgrade.
 upgrade_group=$(id -gn)
-upgrade_shared="$tmp/opt-up-shared/proj"
-PROJ_REPO=owner/name HOME="$up_home" sh "$root/install.sh" --yes --mode shared \
+upgrade_shared="$tmp/opt-up-shared/coset"
+COSET_REPO=owner/name HOME="$up_home" sh "$root/install.sh" --yes --mode shared \
   --group "$upgrade_group" --prefix "$upgrade_shared" --shared-registry "$tmp/up-shared-envs" \
   --no-init --no-install-deps >/dev/null 2>&1 || fail "shared baseline for upgrade"
-remote_env "$upgrade_shared/bin/proj" upgrade --yes >/dev/null 2>&1 || fail "shared upgrade"
-[ "$("$upgrade_shared/bin/proj" --version)" = "proj 99.0.0" ] || fail "shared upgraded version"
+remote_env "$upgrade_shared/bin/coset" upgrade --yes >/dev/null 2>&1 || fail "shared upgrade"
+[ "$("$upgrade_shared/bin/coset" --version)" = "coset 99.0.0" ] || fail "shared upgraded version"
 grep -q "^group = \"$upgrade_group\"$" "$upgrade_shared/etc/config.toml" || fail "shared config kept"
 [ "$(stat -c %a "$tmp/up-shared-envs")" = 3770 ] || fail "shared registry kept"
-pass "proj upgrade checks, confirms, keeps configuration, backs up, and refuses unsafe changes"
+pass "coset upgrade checks, confirms, keeps configuration, backs up, and refuses unsafe changes"
 
-if PROJ_HOME="$managed_home" "$root/bin/proj" configmenu --env atlas </dev/null \
+if COSET_HOME="$managed_home" "$root/bin/coset" configmenu --env atlas </dev/null \
   >/dev/null 2>"$tmp/menu-error"; then
   fail "configmenu ran without a terminal"
 fi
 grep -q 'interactive terminal\|not installed' "$tmp/menu-error" ||
   fail "configmenu explains why it cannot start: $(cat "$tmp/menu-error")"
-if env -u PROJ_ACTIVE PROJ_HOME="$managed_home" "$root/bin/proj" configmenu \
+if env -u COSET_ACTIVE COSET_HOME="$managed_home" "$root/bin/coset" configmenu \
   </dev/null >/dev/null 2>&1; then
   fail "configmenu started without an environment"
 fi
@@ -1803,7 +1806,213 @@ if [ -x "$menu_python" ]; then
     fail "configmenu tests: $(tail -20 "$tmp/menu-tests")"
   pass "configmenu edits, previews, saves, and guards unsaved changes"
 else
-  printf 'skip - configmenu interface tests (run `proj configmenu --setup`)\n'
+  printf 'skip - configmenu interface tests (run `coset configmenu --setup`)\n'
 fi
+
+# --- The rename from proj to coset: migration, coexistence, installation ------------
+# The former release (git tag v0.10.1) is exported to a scratch directory. It
+# stands in for the shells a person opened before the upgrade.
+legacy_tree=
+if [ -d "$root/.git" ] && git -C "$root" rev-parse -q --verify refs/tags/v0.10.1 >/dev/null 2>&1; then
+  legacy_tree="$tmp/former-release"
+  mkdir -p "$legacy_tree"
+  git -C "$root" archive v0.10.1 | tar -x -C "$legacy_tree"
+fi
+
+rename_home="$tmp/rename-home"
+mkdir -p "$rename_home/.proj/envs/demo"
+cp "$project_root/project.toml" "$rename_home/.proj/envs/demo/project.toml"
+cat >"$rename_home/.bashrc" <<'EOF'
+export KEEP_ME=1
+
+# >>> proj initialize >>>
+# Managed by `proj init`; edits inside this block are replaced.
+if [ -r /opt/proj/shell/init.bash ]; then
+    . /opt/proj/shell/init.bash
+fi
+# <<< proj initialize <<<
+
+alias keep_me='echo kept'
+EOF
+cp "$rename_home/.bashrc" "$tmp/rename-bashrc.before"
+old_registry_sum=$(cd "$rename_home/.proj" && find . -type f -exec sha256sum {} + | sort)
+coset_as_person() {
+  env -i PATH="$PATH" HOME="$rename_home" LANG=C "$root/bin/coset" "$@"
+}
+
+coset_as_person migrate >"$tmp/migrate-dry" || fail "migration dry run"
+grep -q 'dry run' "$tmp/migrate-dry" || fail "dry run says so"
+[ ! -e "$rename_home/.coset" ] || fail "dry run wrote data"
+cmp -s "$rename_home/.bashrc" "$tmp/rename-bashrc.before" || fail "dry run changed a startup file"
+coset_as_person migrate --apply >/dev/null || fail "migration"
+[ -f "$rename_home/.coset/envs/demo/project.toml" ] || fail "migrated document"
+cmp -s "$rename_home/.coset/envs/demo/project.toml" "$rename_home/.proj/envs/demo/project.toml" ||
+  fail "migrated document differs"
+[ "$old_registry_sum" = "$(cd "$rename_home/.proj" && find . -type f -exec sha256sum {} + | sort)" ] ||
+  fail "migration changed the old data"
+grep -q 'proj initialize' "$rename_home/.bashrc" && fail "old startup block survived"
+[ "$(grep -c '>>> coset initialize >>>' "$rename_home/.bashrc")" = 1 ] || fail "new startup block"
+grep -q '^export KEEP_ME=1$' "$rename_home/.bashrc" && grep -q "^alias keep_me='echo kept'$" "$rename_home/.bashrc" ||
+  fail "unrelated startup code changed"
+coset_as_person list | grep -q demo || fail "coset lists a migrated environment"
+coset_as_person migrate --apply | grep -q 'nothing to migrate' || fail "second migration is not a no-op"
+coset_as_person migrate --rollback >/dev/null || fail "rollback"
+[ ! -e "$rename_home/.coset/envs/demo" ] || fail "rollback left the document"
+cmp -s "$rename_home/.bashrc" "$tmp/rename-bashrc.before" || fail "rollback did not restore the startup file"
+coset_as_person migrate --rollback | grep -q 'nothing to roll back' || fail "second rollback"
+coset_as_person migrate --apply >/dev/null || fail "migration after rollback"
+pass "coset migrate is a dry run by default, copies, is idempotent, rewrites only its own block, and rolls back"
+
+# Doctor says what is left of the former name.
+rename_doctor=$(coset_as_person doctor 2>&1 || true)
+printf '%s\n' "$rename_doctor" | grep -q 'former name .*already copied' || fail "doctor and the former name: $rename_doctor"
+pass "coset doctor reports the former name"
+
+# A shell that loaded the old integration keeps it; the new adapter does not
+# load beside it, and the old shell can still leave its environment with the
+# old code after the upgrade (a pane opened before the upgrade).
+bash --norc --noprofile -c '
+  . "$1/shell/init.bash"; [ "$(type -t coset)" = function ] || exit 1
+  __PROJ_INITIALIZED=1; unset -f coset; unset __COSET_INITIALIZED
+  . "$1/shell/init.bash" 2>/dev/null; [ "$(type -t coset)" != function ] || exit 2
+' bash "$root" || fail "Bash adapter beside the old integration"
+zsh -f -c '
+  __PROJ_INITIALIZED=1
+  source "$1/shell/init.zsh" 2>/dev/null
+  (( $+functions[coset] )) && exit 2
+  exit 0
+' zsh "$root" || fail "Zsh adapter beside the old integration"
+pass "the new adapters do not load beside the old integration"
+
+if [ -n "$legacy_tree" ]; then
+  pane_home="$tmp/pane-home"
+  mkdir -p "$pane_home/.proj/envs/demo"
+  cp "$project_root/project.toml" "$pane_home/.proj/envs/demo/project.toml"
+  pane_out=$(env -i PATH="$PATH" HOME="$pane_home" LANG=C PROJ_CACHE_HOME="$tmp/pane-cache" \
+    bash --norc --noprofile -c '
+      fixture_root=$3
+      module() {
+        case $1 in
+          use|unuse) return 0 ;;
+          load)
+            export PROJ_ACTIVE=demo PROJ_ROOT=$fixture_root PROJ_MODULE=$2
+            export PROJ_MAMBA_ENV=demo DEMO_ACTIVE=yes LOADEDMODULES=$2
+            ;;
+          unload)
+            unset PROJ_ACTIVE PROJ_ROOT PROJ_MODULE PROJ_MAMBA_ENV DEMO_ACTIVE LOADEDMODULES
+            ;;
+        esac
+      }
+      micromamba() {
+        case $1 in
+          activate) export CONDA_DEFAULT_ENV=$2 CONDA_SHLVL=$(( ${CONDA_SHLVL:-0} + 1 )) ;;
+          deactivate) unset CONDA_DEFAULT_ENV; export CONDA_SHLVL=$(( ${CONDA_SHLVL:-1} - 1 )) ;;
+        esac
+      }
+      . "$2/shell/init.bash"
+      start=$PWD
+      proj activate demo >/dev/null || exit 11
+      [[ $PROJ_ACTIVE == demo && $PWD == "$3" ]] || exit 12
+      # the upgrade happens while this pane has the environment active
+      "$1/bin/coset" migrate --apply >"$4" 2>&1 || exit 13
+      . "$1/shell/init.bash" 2>/dev/null
+      [ "$(type -t coset)" != function ] || exit 14
+      "$1/bin/coset" doctor 2>&1 | grep -q "former tool" || exit 15
+      proj deactivate >/dev/null || exit 16
+      [[ -z ${PROJ_ACTIVE-} && $PWD == "$start" && ${CONDA_SHLVL:-0} == 0 ]] || exit 17
+      proj list | grep -q demo || exit 18
+    ' bash "$root" "$legacy_tree" "$project_root" "$tmp/pane-migrate" 2>&1) ||
+    fail "a pane opened before the upgrade could not leave its environment: $pane_out"
+  grep -q "holds the environment 'demo'" "$tmp/pane-migrate" || fail "migration did not mention the active old environment"
+  [ -f "$pane_home/.proj/envs/demo/project.toml" ] || fail "the old registry is gone"
+  pass "a shell opened before the upgrade still leaves its environment with the old code"
+fi
+
+# Two terminals at once, after the migration, each in its own environment. (Two
+# terminals activating the SAME environment at the same moment collide on the
+# generated module's fixed temporary path; that is an existing defect, first task
+# in docs/roadmap.md, and is deliberately not exercised here.)
+mkdir -p "$tmp/projects/demo2"
+sed -e 's/^name = "demo"/name = "demo2"/' -e "s#^root = .*#root = \"$tmp/projects/demo2\"#" \
+  -e 's/^environment = "demo"/environment = "demo2"/' "$project_root/project.toml" >"$tmp/projects/demo2/project.toml"
+race_out="$tmp/race"
+mkdir -p "$race_out"
+for number in 1 2; do
+  (
+    name=demo
+    if [ "$number" = 2 ]; then name=demo2; fi
+    status=0
+    env -i PATH="$PATH" HOME="$rename_home" LANG=C COSET_CACHE_HOME="$tmp/race-cache" COSET_PROJECT_ROOTS="$tmp/projects" \
+      bash --norc --noprofile -c '
+        name=$3
+        fixture_root=$2
+        module() {
+          case $1 in
+            use|unuse) return 0 ;;
+            load) export COSET_ACTIVE=$name COSET_ROOT=$fixture_root COSET_MODULE=$2 COSET_MAMBA_ENV=$name LOADEDMODULES=$2 ;;
+            unload) unset COSET_ACTIVE COSET_ROOT COSET_MODULE COSET_MAMBA_ENV LOADEDMODULES ;;
+          esac
+        }
+        micromamba() {
+          case $1 in
+            activate) export CONDA_DEFAULT_ENV=$2 CONDA_SHLVL=$(( ${CONDA_SHLVL:-0} + 1 )) ;;
+            deactivate) unset CONDA_DEFAULT_ENV; export CONDA_SHLVL=$(( ${CONDA_SHLVL:-1} - 1 )) ;;
+          esac
+        }
+        . "$1/shell/init.bash"
+        coset activate "$name" >/dev/null || exit 11
+        [[ $COSET_ACTIVE == "$name" ]] || exit 12
+        coset deactivate >/dev/null || exit 14
+        [[ -z ${COSET_ACTIVE-} ]] || exit 15
+      ' bash "$root" "$tmp/projects/$name" "$name" || status=$?
+    echo "$status" >"$race_out/$number"
+  ) &
+done
+wait
+[ "$(cat "$race_out/1")$(cat "$race_out/2")" = 00 ] || fail "two terminals activating at once: $(cat "$race_out"/*)"
+pass "two terminals can activate and leave their environments at once"
+
+# The system's own `proj` (geospatial PROJ) is never shadowed or touched.
+geo="$tmp/geo-bin"
+mkdir -p "$geo"
+printf '#!/bin/sh\necho geospatial\n' >"$geo/proj"
+chmod +x "$geo/proj"
+link_bin="$tmp/link-layout/bin"
+PATH="$geo:$PATH" "$root/bin/coset" install --bin-dir "$link_bin" >/dev/null || fail "coset install --bin-dir"
+[ "$(ls "$link_bin")" = coset ] || fail "install --bin-dir created: $(ls "$link_bin")"
+[ "$(readlink -f "$link_bin/coset")" = "$root/bin/coset" ] || fail "link target"
+case $(readlink "$link_bin/coset") in /*) fail "link is not relative" ;; esac
+[ "$("$link_bin/coset" --version)" = "coset $(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$root/coset/__init__.py")" ] ||
+  fail "linked command"
+[ ! -e "$link_bin/proj" ] && [ ! -e "$root/bin/proj" ] || fail "a proj command was installed"
+[ "$(PATH="$geo:$PATH" bash --norc --noprofile -c '. "$1/shell/init.bash"; command -v proj' bash "$root")" = "$geo/proj" ] ||
+  fail "the adapter shadowed the system proj"
+[ "$(PATH="$geo:$PATH" zsh -f -c 'source "$1/shell/init.zsh"; command -v proj' zsh "$root")" = "$geo/proj" ] ||
+  fail "the Zsh adapter shadowed the system proj"
+pass "coset never installs or shadows a proj command"
+
+# Installation outside the source tree, and the former installation.
+rename_prefix="$tmp/fresh-install/coset"
+(cd / && HOME="$rename_home" sh "$root/install.sh" --source "$root" --prefix "$rename_prefix" \
+  --mode private --yes --no-init --no-install-deps --without-menu >/dev/null 2>&1) || fail "fresh installation"
+[ "$(cd / && "$rename_prefix/bin/coset" --version)" = "coset $(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$root/coset/__init__.py")" ] ||
+  fail "installed command outside the source tree"
+[ -f "$rename_prefix/.coset-install" ] && [ ! -e "$rename_prefix/bin/proj" ] || fail "installation layout"
+former_prefix="$tmp/former-prefix"
+mkdir -p "$former_prefix/etc" "$former_prefix/bin"
+printf '0.10.1\n' >"$former_prefix/.proj-install"
+printf 'schema = 1\npython_manager = "conda"\n' >"$former_prefix/etc/config.toml"
+if (HOME="$rename_home" sh "$root/install.sh" --source "$root" --prefix "$former_prefix" \
+  --mode private --yes --no-init --no-install-deps --without-menu >"$tmp/former-refusal" 2>&1); then
+  fail "installer wrote into a proj installation"
+fi
+grep -q 'former name of coset' "$tmp/former-refusal" || fail "former installation message: $(cat "$tmp/former-refusal")"
+[ -f "$former_prefix/.proj-install" ] && [ ! -e "$former_prefix/.coset-install" ] || fail "former installation touched"
+imported_prefix="$tmp/imported/coset"
+HOME="$rename_home" sh "$root/install.sh" --source "$root" --prefix "$imported_prefix" --mode private \
+  --yes --no-init --no-install-deps --without-menu --import-config "$former_prefix" >/dev/null 2>&1 ||
+  fail "installation with --import-config"
+cmp -s "$imported_prefix/etc/config.toml" "$former_prefix/etc/config.toml" || fail "site configuration was not carried over"
+pass "the installer works outside the source tree, refuses a proj installation, and imports its site configuration"
 
 printf 'all tests passed\n'

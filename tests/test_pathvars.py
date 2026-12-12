@@ -5,10 +5,10 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from proj.editor import load_document, set_dotted, update_document
-from proj.errors import MetadataError, ProjError
-from proj.metadata import load_project
-from proj.modulefile import render
+from coset.editor import load_document, set_dotted, update_document
+from coset.errors import MetadataError, CosetError
+from coset.metadata import load_project
+from coset.modulefile import render
 
 
 class PathVariableTests(unittest.TestCase):
@@ -81,7 +81,7 @@ class PathVariableTests(unittest.TestCase):
             load_project(self.metadata)
 
     def test_reserved_and_duplicate_variables_are_rejected(self):
-        self.write(extra='\n[environment_paths.PROJ_ROOT]\nprepend = ["/a"]\n')
+        self.write(extra='\n[environment_paths.COSET_ROOT]\nprepend = ["/a"]\n')
         with self.assertRaises(MetadataError):
             load_project(self.metadata)
         self.write(environment='PYTHONPATH = "/x"')
@@ -99,9 +99,9 @@ class PathVariableTests(unittest.TestCase):
         document = load_document(self.metadata)
         self.assertEqual(document["environment_paths"]["PATH"]["prepend"], ["${user.home}/atlas/bin"])
         self.assertEqual(len(document["environment_paths"]["PYTHONPATH"]["prepend"]), 2)
-        with self.assertRaises(ProjError):
+        with self.assertRaises(CosetError):
             set_dotted(document, "environment_paths.PATH.front", ["/a"])
-        with self.assertRaises(ProjError):
+        with self.assertRaises(CosetError):
             set_dotted(document, "environment_paths.PATH", ["/a"])
 
 

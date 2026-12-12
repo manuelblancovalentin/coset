@@ -1,4 +1,4 @@
-"""Headless tests of `proj configmenu`, run with the menu's own interpreter.
+"""Headless tests of `coset configmenu`, run with the menu's own interpreter.
 
 Skipped where Textual is not installed (for example under /usr/bin/python3);
 tests/run executes them with libexec/menu/bin/python when it exists.
@@ -17,15 +17,15 @@ try:
 except ImportError:  # pragma: no cover - depends on the interpreter
     textual = None
 
-from proj.config import load_config
-from proj.discovery import resolve
-from proj.errors import ProjError
-from proj.lmod import ModuleEntry
-from proj.editor import create_document, load_document, write_document
+from coset.config import load_config
+from coset.discovery import resolve
+from coset.errors import CosetError
+from coset.lmod import ModuleEntry
+from coset.editor import create_document, load_document, write_document
 
 if textual:
-    from proj.menu import ENTRIES, ConfigMenu, LeaveDialog, ModulesDialog, TextDialog
-    from proj.menu_state import MenuState
+    from coset.menu import ENTRIES, ConfigMenu, LeaveDialog, ModulesDialog, TextDialog
+    from coset.menu_state import MenuState
 
 INDEX = {key: index for index, (key, _title) in enumerate(ENTRIES)} if textual else {}
 
@@ -42,14 +42,14 @@ class ConfigMenuTests(unittest.IsolatedAsyncioTestCase):
         self.patch = patch.dict(
             os.environ,
             {
-                "PROJ_HOME": str(base / "home"),
-                "PROJ_CACHE_HOME": str(base / "cache"),
-                "PROJ_CONFIG": str(base / "none.toml"),
-                "PROJ_SITE_CONFIG": str(base / "none.toml"),
+                "COSET_HOME": str(base / "home"),
+                "COSET_CACHE_HOME": str(base / "cache"),
+                "COSET_CONFIG": str(base / "none.toml"),
+                "COSET_SITE_CONFIG": str(base / "none.toml"),
             },
         )
         self.patch.start()
-        os.environ.pop("PROJ_ACTIVE", None)
+        os.environ.pop("COSET_ACTIVE", None)
         config = load_config()
         self.state = MenuState(config, resolve(config, "atlas"))
         self.state.scan_modules = lambda: [
@@ -267,7 +267,7 @@ class ConfigMenuTests(unittest.IsolatedAsyncioTestCase):
     async def test_variables_dialog_refuses_bad_names_and_escape_discards(self):
         async with self.app.run_test(size=(120, 40)) as pilot:
             await self.open_entry(pilot, "variables")
-            for text in ("PROJ_ACTIVE=x", "1BAD=x", "no-equals"):
+            for text in ("COSET_ACTIVE=x", "1BAD=x", "no-equals"):
                 await pilot.press(*text, "enter")
                 await pilot.pause()
                 self.assertEqual(self.app.screen.query_one("#variables").option_count, 0, text)
@@ -290,21 +290,21 @@ class ConfigMenuTests(unittest.IsolatedAsyncioTestCase):
 
     def test_a_path_list_variable_cannot_also_be_a_plain_one(self):
         self.state.data["environment_paths"] = {"PYTHONPATH": {"prepend": ["/x"]}}
-        with self.assertRaises(ProjError):
+        with self.assertRaises(CosetError):
             self.state.check_variable_name("PYTHONPATH")
 
 
 @unittest.skipUnless(textual, "Textual is not installed for this interpreter")
 class MenuStateTests(unittest.TestCase):
-    def test_module_scan_excludes_the_proj_cache(self):
+    def test_module_scan_excludes_the_coset_cache(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "work"
             root.mkdir()
             metadata = Path(directory) / "home" / "envs" / "atlas" / "project.toml"
             create_document(metadata, "atlas", root)
             environment = {
-                "PROJ_HOME": str(Path(directory) / "home"),
-                "PROJ_CACHE_HOME": str(Path(directory) / "cache"),
+                "COSET_HOME": str(Path(directory) / "home"),
+                "COSET_CACHE_HOME": str(Path(directory) / "cache"),
             }
             with patch.dict(os.environ, environment):
                 config = load_config()
@@ -313,7 +313,7 @@ class MenuStateTests(unittest.TestCase):
                     ModuleEntry("gcc", ("13.3.0", "11.5.0"), "13.3.0", "compiler", ""),
                     ModuleEntry("solo", (), None, "", ""),
                 ]
-                with patch("proj.menu_state.catalog", return_value=entries) as scan:
+                with patch("coset.menu_state.catalog", return_value=entries) as scan:
                     choices = state.scan_modules()
         scan.assert_called_once_with(exclude=(config.module_cache,))
         self.assertEqual(
@@ -327,12 +327,12 @@ class MenuStateTests(unittest.TestCase):
             metadata = Path(directory) / "home" / "envs" / "atlas" / "project.toml"
             create_document(metadata, "atlas", root)
             before = metadata.read_text()
-            with patch.dict(os.environ, {"PROJ_HOME": str(Path(directory) / "home")}):
+            with patch.dict(os.environ, {"COSET_HOME": str(Path(directory) / "home")}):
                 config = load_config()
                 state = MenuState(config, resolve(config, "atlas"))
                 state.data.setdefault("paths", {})["prepend"] = ["/outside"]
                 self.assertIn("escapes project root", state.validate())
-                with self.assertRaises(Exception):
+                with self.assertRaises(CosetError):
                     state.save()
             self.assertEqual(metadata.read_text(), before)
 

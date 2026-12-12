@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import unittest
 
-from proj.errors import ProjError
-from proj.lmod import ModuleEntry
-from proj.uses import (
+from coset.errors import CosetError
+from coset.lmod import ModuleEntry
+from coset.uses import (
     allowed,
     display_names,
     match_used,
@@ -64,37 +64,37 @@ class ResolveTests(unittest.TestCase):
     def test_a_version_pins_and_must_exist(self):
         self.assertEqual(resolve("beta/1.1", ENTRIES, MEMBER).spec, "pdk-beta/1.1")
         self.assertEqual(resolve("simtool/20.1", ENTRIES, MEMBER).spec, "simtool/20.1")
-        with self.assertRaisesRegex(ProjError, r"no version '1999'.*1\.1, 2\.0"):
+        with self.assertRaisesRegex(CosetError, r"no version '1999'.*1\.1, 2\.0"):
             resolve("beta/1999", ENTRIES, MEMBER)
 
     def test_several_matches_are_refused_not_guessed(self):
-        with self.assertRaisesRegex(ProjError, r"matches several modules \(foo, pdk-foo\)"):
+        with self.assertRaisesRegex(CosetError, r"matches several modules \(foo, pdk-foo\)"):
             resolve("foo", ENTRIES, MEMBER)
         self.assertEqual(resolve("pdk-foo", ENTRIES, MEMBER).spec, "pdk-foo")
 
     def test_no_match_suggests_close_names(self):
-        with self.assertRaisesRegex(ProjError, r"no module matches 'bet'.*Did you mean: beta"):
+        with self.assertRaisesRegex(CosetError, r"no module matches 'bet'.*Did you mean: beta"):
             resolve("bet", ENTRIES, MEMBER)
-        with self.assertRaisesRegex(ProjError, "no module matches 'zzz'"):
+        with self.assertRaisesRegex(CosetError, "no module matches 'zzz'"):
             resolve("zzz", ENTRIES, MEMBER)
-        with self.assertRaises(ProjError):
+        with self.assertRaises(CosetError):
             resolve("", ENTRIES, MEMBER)
 
     def test_untagged_and_unknown_categories_are_refused_with_the_fix(self):
-        with self.assertRaisesRegex(ProjError, r"node has no Category tag.*proj module add"):
+        with self.assertRaisesRegex(CosetError, r"node has no Category tag.*coset module add"):
             resolve("node", ENTRIES, MEMBER)
-        with self.assertRaisesRegex(ProjError, r"odd has the category 'library'"):
+        with self.assertRaisesRegex(CosetError, r"odd has the category 'library'"):
             resolve("odd", ENTRIES, MEMBER)
 
     def test_access_is_checked_first_with_the_documented_message(self):
-        with self.assertRaises(ProjError) as caught:
+        with self.assertRaises(CosetError) as caught:
             resolve("alpha", ENTRIES, OUTSIDER)
         self.assertEqual(
             str(caught.exception),
             "alpha needs the Unix group alpha (you are not in it). Ask an administrator.",
         )
         # A refused person is not told which versions exist.
-        with self.assertRaisesRegex(ProjError, "needs the Unix group"):
+        with self.assertRaisesRegex(CosetError, "needs the Unix group"):
             resolve("alpha/9.9", ENTRIES, OUTSIDER)
 
     def test_group_rules(self):
@@ -105,7 +105,7 @@ class ResolveTests(unittest.TestCase):
         two = entry("m", group="eda,fpga")
         self.assertTrue(allowed(two, {"fpga"}))
         self.assertFalse(allowed(two, {"other"}))
-        with self.assertRaisesRegex(ProjError, r"one of the Unix groups eda, fpga \(you are in none"):
+        with self.assertRaisesRegex(CosetError, r"one of the Unix groups eda, fpga \(you are in none"):
             resolve("m", [two], {"other"})
 
 
@@ -169,14 +169,14 @@ class UnuseTests(unittest.TestCase):
         self.assertTrue(plan.changed)
 
     def test_unknown_names_list_what_the_environment_uses(self):
-        with self.assertRaisesRegex(ProjError, r"does not use 'alpha'.*flowkit, simtool/20.1, beta/1.1"):
+        with self.assertRaisesRegex(CosetError, r"does not use 'alpha'.*flowkit, simtool/20.1, beta/1.1"):
             plan_unuse(self.CURRENT, ["alpha"])
-        with self.assertRaisesRegex(ProjError, "uses no modules"):
+        with self.assertRaisesRegex(CosetError, "uses no modules"):
             plan_unuse({}, ["alpha"])
 
     def test_an_ambiguous_short_name_needs_the_full_one(self):
         both = {"project": ["pdk-foo"], "toolchain": ["suite-foo"]}
-        with self.assertRaisesRegex(ProjError, "matches several modules"):
+        with self.assertRaisesRegex(CosetError, "matches several modules"):
             plan_unuse(both, ["foo"])
         self.assertEqual(plan_unuse(both, ["pdk-foo"]).removed, ["pdk-foo"])
 

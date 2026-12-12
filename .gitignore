@@ -1,2 +1,6 @@
-# Private runtime of `proj configmenu` (created by `proj configmenu --setup`).
+# Private runtime of `coset configmenu` (created by `coset configmenu --setup`).
 /libexec/
+__pycache__/
+*.pyc
+/dist/
+/build/

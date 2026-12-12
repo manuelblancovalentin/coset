@@ -1,18 +1,19 @@
 #!/bin/sh
-# Installer for proj, a project environment manager built on Lmod.
+# Installer for COSET (declarative working contexts for scientific computing,
+# formerly called proj), built on Lmod.
 #
 #   sh install.sh [options]                      from a checkout or release
 #   curl -fsSL <raw-url>/install.sh | sh         downloads the sources
-#   curl -fsSL <raw-url>/install.sh | sh -s -- --yes --prefix ~/opt/proj
+#   curl -fsSL <raw-url>/install.sh | sh -s -- --yes --prefix ~/opt/coset
 #
 # Run `sh install.sh --help` for every option. Prompts read from the terminal,
 # so piping the script into sh stays interactive.
 set -eu
 
-PROJ_REPO=${PROJ_REPO:-manuelblancovalentin/proj}
-PROJ_REF=${PROJ_REF:-master}
-INSTALLED_ITEMS='bin proj shell share templates docs README.md skills'
-MARKER=.proj-install
+COSET_REPO=${COSET_REPO:-manuelblancovalentin/coset}
+COSET_REF=${COSET_REF:-master}
+INSTALLED_ITEMS='bin coset shell share templates docs README.md skills'
+MARKER=.coset-install
 
 prefix=
 mode=
@@ -31,23 +32,24 @@ tmp=
 stage=
 created_prefix=
 installed=0
+import_config=
 
 usage() {
   cat <<EOF
 Usage: install.sh [options]
 
-Installs proj, then optionally initializes your shell. Without options every
+Installs coset, then optionally initializes your shell. Without options every
 choice is asked interactively with a default shown in brackets.
 
-  --prefix DIR            installation directory (default: /opt/proj, or
-                          ~/.local/opt/proj when /opt is not writable)
+  --prefix DIR            installation directory (default: /opt/coset, or
+                          ~/.local/opt/coset when /opt is not writable)
   --mode private|shared   private: only you; shared: members of a group
                           (default: shared when run as root, else private)
-  --group NAME            group for shared mode (default: proj)
-  --registry DIR          private environment registry (default: ~/.proj/envs)
+  --group NAME            group for shared mode (default: coset)
+  --registry DIR          private environment registry (default: ~/.coset/envs)
   --shared-registry DIR   shared environment registry (default: PREFIX/envs)
   --with-menu / --without-menu
-                          install the interactive \`proj configmenu\` (downloads
+                          install the interactive \`coset configmenu\` (downloads
                           Textual into PREFIX/libexec/menu; default: ask, or
                           no with --yes)
   --python-manager NAME   default Python environment manager: micromamba,
@@ -56,25 +58,28 @@ choice is asked interactively with a default shown in brackets.
   --shell LIST            shells to initialize: zsh, bash, or zsh,bash
                           (default: ask for each installed shell, suggesting
                           yes for the current and login shells)
-  --init / --no-init      add proj to your shell startup file
+  --init / --no-init      add coset to your shell startup file
   --system-init / --no-system-init
-                          as root, add proj to the system-wide startup files
+                          as root, add coset to the system-wide startup files
+  --import-config PATH    start from the site configuration of an installation of the
+                          former name (proj): its directory, or its etc/config.toml.
+                          Copied as it is; never replaces an existing configuration
   --install-deps / --no-install-deps
                           offer to install missing Lmod and micromamba
   --source DIR            install from this source tree instead of downloading
-  --ref REF               branch or tag to download (default: $PROJ_REF)
+  --ref REF               branch or tag to download (default: $COSET_REF)
   -y, --yes               accept defaults; never prompt
   -h, --help              show this help
 
-Environment: PROJ_REPO (default $PROJ_REPO), PROJ_REF. The choice is recorded in
-PREFIX/etc/source.toml, where "proj upgrade" reads it.
+Environment: COSET_REPO (default $COSET_REPO), COSET_REF. The choice is recorded in
+PREFIX/etc/source.toml, where "coset upgrade" reads it.
 EOF
 }
 
 say() { printf '%s\n' "$*"; }
 note() { printf '  - %s\n' "$*"; }
-warn() { printf 'proj-install: warning: %s\n' "$*" >&2; }
-die() { printf 'proj-install: error: %s\n' "$*" >&2; exit 1; }
+warn() { printf 'coset-install: warning: %s\n' "$*" >&2; }
+die() { printf 'coset-install: error: %s\n' "$*" >&2; exit 1; }
 
 # Remove temporary files and, unless the installation finished, a prefix that
 # this run created, so an interrupted or failed run can simply start over.
@@ -92,10 +97,10 @@ abort() {
   trap - EXIT HUP INT TERM
   cleanup
   if [ "$installed" = 1 ]; then
-    printf '\nproj-install: aborted; proj is installed in %s, rerun to finish setup\n' \
+    printf '\ncoset-install: aborted; coset is installed in %s, rerun to finish setup\n' \
       "$prefix" >&2
   else
-    printf '\nproj-install: aborted; nothing was installed\n' >&2
+    printf '\ncoset-install: aborted; nothing was installed\n' >&2
   fi
   exit 130
 }
@@ -193,11 +198,12 @@ while [ $# -gt 0 ]; do
     --shared-registry) shared_registry=${2?--shared-registry needs a directory}; shift ;;
     --shell) shell_name=${2?--shell needs zsh or bash}; shift ;;
     --source) source_dir=${2?--source needs a directory}; shift ;;
-    --ref) PROJ_REF=${2?--ref needs a branch or tag}; shift ;;
+    --ref) COSET_REF=${2?--ref needs a branch or tag}; shift ;;
     --init) init=yes ;;
     --no-init) init=no ;;
     --system-init) system_init=yes ;;
     --no-system-init) system_init=no ;;
+    --import-config) import_config=${2?--import-config needs a path}; shift ;;
     --install-deps) install_deps=yes ;;
     --python-manager) python_manager=${2?--python-manager needs a name}; shift ;;
     --with-menu) with_menu=yes ;;
@@ -214,26 +220,26 @@ done
 
 if [ -z "$source_dir" ]; then
   script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd) || script_dir=
-  if [ -n "$script_dir" ] && [ -f "$script_dir/proj/cli.py" ]; then
+  if [ -n "$script_dir" ] && [ -f "$script_dir/coset/cli.py" ]; then
     source_dir=$script_dir
   else
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/proj-install.XXXXXX")
-    url="https://github.com/$PROJ_REPO/archive/$PROJ_REF.tar.gz"
-    say "Downloading proj from $url"
-    download "$url" "$tmp/proj.tar.gz"
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/coset-install.XXXXXX")
+    url="https://github.com/$COSET_REPO/archive/$COSET_REF.tar.gz"
+    say "Downloading coset from $url"
+    download "$url" "$tmp/coset.tar.gz"
     mkdir "$tmp/src"
-    tar -xzf "$tmp/proj.tar.gz" -C "$tmp/src" --strip-components=1
+    tar -xzf "$tmp/coset.tar.gz" -C "$tmp/src" --strip-components=1
     source_dir=$tmp/src
   fi
 fi
 source_dir=$(CDPATH= cd -- "$source_dir" && pwd -P)
-[ -f "$source_dir/proj/cli.py" ] || die "not a proj source tree: $source_dir"
-version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$source_dir/proj/__init__.py")
-say "Installing proj $version"
+[ -f "$source_dir/coset/cli.py" ] || die "not a coset source tree: $source_dir"
+version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$source_dir/coset/__init__.py")
+say "Installing coset $version"
 
 # --- Requirements ------------------------------------------------------------
 
-# proj prefers the system interpreter so project environments cannot replace
+# coset prefers the system interpreter so project environments cannot replace
 # its runtime. Where that one cannot read TOML (Python before 3.11 without
 # tomli), record the python3 found on PATH instead.
 reads_toml() {
@@ -254,9 +260,9 @@ for candidate in /usr/bin/python3 "$(command -v python3 2>/dev/null || true)"; d
   fi
 done
 [ -n "$python" ] ||
-  die "proj needs Python 3.11+, or Python 3.9+ with tomli (python3 -m pip install tomli)"
+  die "coset needs Python 3.11+, or Python 3.9+ with tomli (python3 -m pip install tomli)"
 if [ "$python" != /usr/bin/python3 ]; then
-  warn "/usr/bin/python3 cannot read TOML; proj will run with $python"
+  warn "/usr/bin/python3 cannot read TOML; coset will run with $python"
 fi
 
 # Shells to initialize. Many people run a shell other than their login shell
@@ -296,7 +302,7 @@ rc_for() {
 }
 
 if ! lmod_present; then
-  warn "Lmod was not found; proj needs it to activate environments"
+  warn "Lmod was not found; coset needs it to activate environments"
   if command=$(lmod_package_command) && sudo=$(sudo_prefix); then
     if [ "$install_deps" = yes ] ||
        { [ -z "$install_deps" ] && confirm "Install Lmod now with: ${sudo}$command" no; }; then
@@ -337,7 +343,7 @@ if [ -z "$detected_manager" ] && [ -z "$python_manager" ]; then
   elif [ "$install_deps" = yes ] ||
        { [ -z "$install_deps" ] && interactive &&
          confirm "Install micromamba for $(id -un) with its official installer" no; }; then
-    [ -n "$tmp" ] || tmp=$(mktemp -d "${TMPDIR:-/tmp}/proj-install.XXXXXX")
+    [ -n "$tmp" ] || tmp=$(mktemp -d "${TMPDIR:-/tmp}/coset-install.XXXXXX")
     download https://micro.mamba.pm/install.sh "$tmp/micromamba-install.sh"
     if interactive; then
       "${SHELL:-bash}" "$tmp/micromamba-install.sh" </dev/tty ||
@@ -366,7 +372,7 @@ case $mode in
 esac
 
 if [ "$mode" = shared ]; then
-  [ -n "$group" ] || ask group 'Group whose members share environments' proj
+  [ -n "$group" ] || ask group 'Group whose members share environments' coset
   if ! getent group "$group" >/dev/null 2>&1; then
     if is_root && confirm "Group '$group' does not exist. Create it" yes; then
       groupadd "$group"
@@ -382,15 +388,15 @@ fi
 # --- Location -----------------------------------------------------------------
 
 if [ -z "$prefix" ]; then
-  default_prefix=/opt/proj
-  if [ "$mode" = private ] && ! is_root && ! [ -w /opt ] && ! [ -w /opt/proj ]; then
-    default_prefix=$HOME/.local/opt/proj
+  default_prefix=/opt/coset
+  if [ "$mode" = private ] && ! is_root && ! [ -w /opt ] && ! [ -w /opt/coset ]; then
+    default_prefix=$HOME/.local/opt/coset
   fi
 fi
 
 while :; do
   if [ -z "$prefix" ]; then
-    ask prefix 'Install proj into' "$default_prefix"
+    ask prefix 'Install coset into' "$default_prefix"
   fi
   prefix=$(expand_home "$prefix")
   problem=
@@ -411,8 +417,10 @@ while :; do
     if [ "$(CDPATH= cd -- "$prefix" 2>/dev/null && pwd -P)" = "$source_dir" ] ||
        [ -e "$prefix/.git" ]; then
       problem="$prefix is a source checkout; choose another directory"
+    elif [ -f "$prefix/.proj-install" ]; then
+      problem="$prefix holds an installation of proj, the former name of coset; leave it where it is (shells opened before the rename still use it), install coset in another directory, then run: coset migrate"
     elif ! [ -f "$prefix/$MARKER" ] && [ -n "$(ls -A "$prefix" 2>/dev/null)" ]; then
-      problem="$prefix exists and is not a proj installation"
+      problem="$prefix exists and is not a coset installation"
     fi
   fi
   if [ -z "$problem" ] && ! mkdir -p "$prefix" 2>/dev/null; then
@@ -434,16 +442,22 @@ upgrade=0
 [ -f "$prefix/$MARKER" ] && upgrade=1
 config_file=$prefix/etc/config.toml
 write_config=1
+imported=0
 if [ -f "$config_file" ]; then
   write_config=0
   say "Keeping the existing configuration at $config_file"
+elif [ -n "$import_config" ]; then
+  [ -d "$import_config" ] && import_config=$import_config/etc/config.toml
+  [ -f "$import_config" ] || die "no site configuration at $import_config"
+  imported=1
+  say "Using the site configuration of the former installation: $import_config"
 fi
 
-if [ "$write_config" = 1 ]; then
+if [ "$write_config" = 1 ] && [ "$imported" = 0 ]; then
   if [ "$mode" = private ] && [ -z "$registry" ]; then
-    ask registry 'Store your environments in' '~/.proj/envs'
+    ask registry 'Store your environments in' '~/.coset/envs'
   fi
-  [ -n "$registry" ] || registry='~/.proj/envs'
+  [ -n "$registry" ] || registry='~/.coset/envs'
   # A leading ~ stays literal so each user's own home directory is used.
   case $registry in
     /*|'~'|'~/'*) ;;
@@ -482,11 +496,15 @@ stage=
 printf '%s\n' "$version" >"$prefix/$MARKER"
 chmod go+rx "$prefix"
 
-if [ "$write_config" = 1 ]; then
+if [ "$imported" = 1 ]; then
+  mkdir -p "$prefix/etc"
+  cp "$import_config" "$config_file"
+  chmod 644 "$config_file"
+elif [ "$write_config" = 1 ]; then
   mkdir -p "$prefix/etc"
   {
-    say '# Written by the proj installer; `proj doctor` shows the effective values.'
-    say '# Users may override keys in ~/.config/proj/config.toml.'
+    say '# Written by the coset installer; `coset doctor` shows the effective values.'
+    say '# Users may override keys in ~/.config/coset/config.toml.'
     say 'schema = 1'
     say "registry = $(toml_string "$registry")"
     if [ "$mode" = shared ]; then
@@ -504,13 +522,13 @@ elif [ -n "$python_manager" ]; then
   mv "$config_file.new" "$config_file"
   note "set python_manager = \"$python_manager\" in $config_file"
 fi
-# Remember where this installation came from, for `proj upgrade`.
+# Remember where this installation came from, for `coset upgrade`.
 if [ ! -f "$prefix/etc/source.toml" ]; then
   mkdir -p "$prefix/etc"
   {
-    say '# Where `proj upgrade` downloads updates from.'
-    say "repo = $(toml_string "$PROJ_REPO")"
-    say "ref = $(toml_string "$PROJ_REF")"
+    say '# Where `coset upgrade` downloads updates from.'
+    say "repo = $(toml_string "$COSET_REPO")"
+    say "ref = $(toml_string "$COSET_REF")"
   } >"$prefix/etc/source.toml"
   chmod 644 "$prefix/etc/source.toml"
 fi
@@ -536,12 +554,12 @@ fi
 
 installed=1
 if [ "$upgrade" = 1 ]; then
-  say "Upgraded proj in $prefix"
+  say "Upgraded coset in $prefix"
 else
-  say "Installed proj in $prefix"
+  say "Installed coset in $prefix"
 fi
 
-proj_bin=$prefix/bin/proj
+coset_bin=$prefix/bin/coset
 
 # --- Configuration menu ---------------------------------------------------------
 
@@ -551,12 +569,12 @@ menu_default=no
 interactive && menu_default=yes
 if [ "$with_menu" != no ] &&
    { [ "$with_menu" = yes ] || [ -d "$prefix/libexec/menu" ] ||
-     confirm "Install the interactive configuration menu (proj configmenu; downloads Textual)" \
+     confirm "Install the interactive configuration menu (coset configmenu; downloads Textual)" \
        "$menu_default"; }; then
-  "$proj_bin" configmenu --setup ||
-    warn "the configuration menu was not installed; retry with: $proj_bin configmenu --setup"
+  "$coset_bin" configmenu --setup ||
+    warn "the configuration menu was not installed; retry with: $coset_bin configmenu --setup"
 else
-  note "Add the configuration menu later with: $proj_bin configmenu --setup"
+  note "Add the configuration menu later with: $coset_bin configmenu --setup"
 fi
 
 # --- Shell initialization -----------------------------------------------------
@@ -569,15 +587,15 @@ if is_root; then
   if [ -n "$system_files" ] &&
      { [ "$system_init" = yes ] ||
        { [ -z "$system_init" ] &&
-         confirm "Enable proj for every user via$system_files" no; }; }; then
+         confirm "Enable coset for every user via$system_files" no; }; }; then
     for file in $system_files; do
       case $file in
-        *zsh*) "$proj_bin" init --shell zsh --rc "$file" ;;
-        *) "$proj_bin" init --shell bash --rc "$file" ;;
+        *zsh*) "$coset_bin" init --shell zsh --rc "$file" ;;
+        *) "$coset_bin" init --shell bash --rc "$file" ;;
       esac
     done
   else
-    note "Each user can enable proj with: $proj_bin init"
+    note "Each user can enable coset with: $coset_bin init"
   fi
 elif [ -n "$shells" ] && [ "$init" != no ]; then
   for candidate in $shells; do
@@ -589,17 +607,27 @@ elif [ -n "$shells" ] && [ "$init" != no ]; then
       default=yes
     fi
     if [ "$init" = yes ]; then
-      [ "$default" = yes ] && "$proj_bin" init --shell "$candidate"
-    elif confirm "Initialize proj for $candidate in $rc" "$default"; then
-      "$proj_bin" init --shell "$candidate"
+      [ "$default" = yes ] && "$coset_bin" init --shell "$candidate"
+    elif confirm "Initialize coset for $candidate in $rc" "$default"; then
+      "$coset_bin" init --shell "$candidate"
     fi
   done
 else
-  note "Initialize later with: $proj_bin init --shell zsh|bash"
+  note "Initialize later with: $coset_bin init --shell zsh|bash"
+fi
+
+if [ -d "${HOME:-/nonexistent}/.proj" ] || [ -f "${HOME:-/nonexistent}/.config/proj/config.toml" ]; then
+  say ''
+  say "Your data from the former name (proj) is still in ~/.proj and ~/.config/proj."
+  say "Copy it with:  $coset_bin migrate          (a dry run), then  $coset_bin migrate --apply"
+fi
+if [ -f /opt/proj/.proj-install ] && [ "$imported" = 0 ] && [ "$prefix" != /opt/proj ]; then
+  say "A former installation exists in /opt/proj; its site configuration carries over with:"
+  say "  sh install.sh --import-config /opt/proj"
 fi
 
 say ''
-say "Open a new shell, then run:  proj --version && proj doctor"
+say "Open a new shell, then run:  coset --version && coset doctor"
 if [ "$mode" = shared ]; then
-  say "Create a shared environment: proj create <name> --shared [--group-writable]"
+  say "Create a shared environment: coset create <name> --shared [--group-writable]"
 fi

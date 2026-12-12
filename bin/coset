@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -eu
+
+script=$0
+while [ -L "$script" ]; do
+  script_dir=$(CDPATH= cd -P -- "$(dirname -- "$script")" && pwd)
+  target=$(readlink "$script")
+  case $target in
+    /*) script=$target ;;
+    *) script=$script_dir/$target ;;
+  esac
+done
+root=$(CDPATH= cd -P -- "$(dirname -- "$script")/.." && pwd)
+# Prefer the system interpreter so an active project environment cannot
+# replace coset's runtime. An installation may record another interpreter in
+# etc/python (for example where the system Python lacks tomllib and tomli is
+# installed elsewhere); COSET_PYTHON overrides both.
+python=${COSET_PYTHON-}
+if [ -z "$python" ] && [ -r "$root/etc/python" ]; then
+  IFS= read -r python <"$root/etc/python" || :
+fi
+: "${python:=/usr/bin/python3}"
+export PYTHONDONTWRITEBYTECODE=1
+# Replace the working directory on sys.path with this installation, so a local
+# coset/ cannot shadow it on any Python version (python3 -P needs 3.11).
+exec "$python" -c '
+import sys
+sys.path[0] = sys.argv.pop(1)
+from coset.cli import main
+raise SystemExit(main())
+' "$root" "$@"

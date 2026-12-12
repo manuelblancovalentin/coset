@@ -4,13 +4,12 @@ import os
 import re
 import stat
 import tempfile
-import textwrap
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from proj import lmod
-from proj.render import Output, visible_length
+from coset import lmod
+from coset.render import Output, visible_length
 
 AVAIL = """\
 /opt/modulefiles:
@@ -23,7 +22,7 @@ solo
 verilator/
 verilator/5.039
 
-/home/u/.cache/proj/modulefiles:
+/home/u/.cache/coset/modulefiles:
 project/
 project/atlas
 """
@@ -33,7 +32,7 @@ gcc/13.3.0
 node/24.21.0
 solo
 verilator/5.039
-/home/u/.cache/proj/modulefiles:
+/home/u/.cache/coset/modulefiles:
 project/atlas
 """
 WHATIS = """\
@@ -69,8 +68,8 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(modules["solo"], [])
         self.assertIn("project", modules)
 
-    def test_avail_excludes_proj_generated_modules(self):
-        modules = lmod.parse_avail(AVAIL, [Path("/home/u/.cache/proj/modulefiles")])
+    def test_avail_excludes_coset_generated_modules(self):
+        modules = lmod.parse_avail(AVAIL, [Path("/home/u/.cache/coset/modulefiles")])
         self.assertNotIn("project", modules)
         self.assertIn("gcc", modules)
 
@@ -87,7 +86,7 @@ class CatalogTests(unittest.TestCase):
             with patch.dict(os.environ, {"LMOD_CMD": str(command)}):
                 entries = {
                     entry.name: entry
-                    for entry in lmod.catalog(exclude=[Path("/home/u/.cache/proj/modulefiles")])
+                    for entry in lmod.catalog(exclude=[Path("/home/u/.cache/coset/modulefiles")])
                 }
         self.assertEqual(sorted(entries), ["gcc", "node", "solo", "verilator"])
         self.assertEqual(entries["gcc"].category, "compiler")
@@ -154,7 +153,7 @@ class RenderTests(unittest.TestCase):
                 return True
 
         with patch.dict(os.environ, {"TERM": "xterm"}, clear=False):
-            os.environ.pop("PROJ_COLOR", None)
+            os.environ.pop("COSET_COLOR", None)
             os.environ.pop("NO_COLOR", None)
             self.assertTrue(Output(stream=Terminal()).fancy)
             with patch.dict(os.environ, {"NO_COLOR": "1"}):

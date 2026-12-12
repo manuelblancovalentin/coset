@@ -10,14 +10,14 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from proj import userconfig
-from proj.access import current_user
-from proj.cli import main
-from proj.config import load_config
-from proj.discovery import resolve
-from proj.editor import create_document, load_document, set_dotted, write_document
-from proj.errors import ConfigError, ProjError
-from proj.shell import activation_code, activation_directory
+from coset import userconfig
+from coset.access import current_user
+from coset.cli import main
+from coset.config import load_config
+from coset.discovery import resolve
+from coset.editor import create_document, load_document, set_dotted, write_document
+from coset.errors import ConfigError, CosetError
+from coset.shell import activation_code, activation_directory
 
 
 class ActivateDirectoryTests(unittest.TestCase):
@@ -31,14 +31,14 @@ class ActivateDirectoryTests(unittest.TestCase):
         self.patch = patch.dict(
             os.environ,
             {
-                "PROJ_HOME": str(self.base / "home"),
-                "PROJ_CACHE_HOME": str(self.base / "cache"),
-                "PROJ_CONFIG": str(self.user_config),
-                "PROJ_SITE_CONFIG": str(self.site_config),
+                "COSET_HOME": str(self.base / "home"),
+                "COSET_CACHE_HOME": str(self.base / "cache"),
+                "COSET_CONFIG": str(self.user_config),
+                "COSET_SITE_CONFIG": str(self.site_config),
             },
         )
         self.patch.start()
-        for name in ("PROJ_PROJECT_ROOTS", "PROJ_ACTIVE", "PROJ_VERBOSE"):
+        for name in ("COSET_PROJECT_ROOTS", "COSET_ACTIVE", "COSET_VERBOSE"):
             os.environ.pop(name, None)
         create_document(
             self.base / "home" / "envs" / "efpga" / "project.toml", "efpga", self.root
@@ -75,7 +75,7 @@ class ActivateDirectoryTests(unittest.TestCase):
 
     def test_a_missing_folder_is_said_once_when_asked_for(self):
         text = '[behavior]\nactivate_directory = "${project.root}/nobody-here"\n'
-        with patch.dict(os.environ, {"PROJ_VERBOSE": "1"}):
+        with patch.dict(os.environ, {"COSET_VERBOSE": "1"}):
             target, err = self.where(text)
         self.assertEqual(target, str(self.root))
         self.assertEqual(err.count("\n"), 1)
@@ -132,7 +132,7 @@ class ActivateDirectoryTests(unittest.TestCase):
         self.assertEqual(target, str(self.root))
         self.assertIn("unsupported interpolation ${group}", err)
 
-    def test_the_variables_proj_already_has_work(self):
+    def test_the_variables_coset_already_has_work(self):
         (self.root / "efpga").mkdir()
         target, _ = self.where('[behavior]\nactivate_directory = "${project.root}/${project.name}"\n')
         self.assertEqual(target, str(self.root / "efpga"))
@@ -237,7 +237,7 @@ class ActivateDirectoryTests(unittest.TestCase):
         self.mine("behavior.activate_directory=${project.root}/${user}")
         # The Python link of a shared environment: the same command, the same file.
         shared = self.base / "shared" / "team" / "project.toml"
-        with patch.dict(os.environ, {"PROJ_SHARED_REGISTRY": str(self.base / "shared"), "PROJ_GROUP": "anything"}):
+        with patch.dict(os.environ, {"COSET_SHARED_REGISTRY": str(self.base / "shared"), "COSET_GROUP": "anything"}):
             create_document(shared, "team", self.root, python_manager="micromamba")
             code, _, err = self.mine("python.manager=conda", name="team")
             self.assertEqual(code, 2)
@@ -292,7 +292,7 @@ class ActivateDirectoryTests(unittest.TestCase):
         target.parent.mkdir(parents=True)
         target.write_text("not toml [")
         config = load_config()
-        with self.assertRaises(ProjError):
+        with self.assertRaises(CosetError):
             activation_code(config, resolve(config, "efpga"))
         self.assertTrue(userconfig.behavior(config, "efpga", strict=False).change_directory)
 

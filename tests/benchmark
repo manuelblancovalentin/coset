@@ -19,6 +19,6 @@ samples=(${(on)samples})
 for elapsed in $samples; do
   total=$(( total + elapsed ))
 done
-printf 'proj shell init: n=%d min=%.3f ms median=%.3f ms mean=%.3f ms max=%.3f ms\n' \
+printf 'coset shell init: n=%d min=%.3f ms median=%.3f ms mean=%.3f ms max=%.3f ms\n' \
   "$iterations" "$samples[1]" "$samples[$(( (iterations + 1) / 2 ))]" \
   "$(( total / iterations ))" "$samples[-1]"

@@ -7,16 +7,16 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from proj import access
-from proj.cli import _environment_rows, main
-from proj.config import load_config
-from proj.discovery import resolve, scan
-from proj.editor import create_document, load_document, set_dotted, write_document
-from proj.errors import ProjError
-from proj.export import environments_snapshot
-from proj.metadata import load_project
-from proj.modulefile import render
-from proj.shell import activation_code
+from coset import access
+from coset.cli import _environment_rows, main
+from coset.config import load_config
+from coset.discovery import resolve, scan
+from coset.editor import create_document, load_document, set_dotted, write_document
+from coset.errors import CosetError
+from coset.export import environments_snapshot
+from coset.metadata import load_project
+from coset.modulefile import render
+from coset.shell import activation_code
 
 
 class Fixture(unittest.TestCase):
@@ -27,14 +27,14 @@ class Fixture(unittest.TestCase):
         self.patch = patch.dict(
             os.environ,
             {
-                "PROJ_HOME": str(self.home),
-                "PROJ_CACHE_HOME": str(self.base / "cache"),
-                "PROJ_CONFIG": str(self.base / "none.toml"),
-                "PROJ_SITE_CONFIG": str(self.base / "none.toml"),
+                "COSET_HOME": str(self.home),
+                "COSET_CACHE_HOME": str(self.base / "cache"),
+                "COSET_CONFIG": str(self.base / "none.toml"),
+                "COSET_SITE_CONFIG": str(self.base / "none.toml"),
             },
         )
         self.patch.start()
-        os.environ.pop("PROJ_PROJECT_ROOTS", None)
+        os.environ.pop("COSET_PROJECT_ROOTS", None)
         self.config = load_config()
 
     def tearDown(self):
@@ -66,7 +66,7 @@ class UnreadableRootTests(Fixture):
                 self.assertEqual(list(found.projects), ["fine"])
                 self.assertEqual(found.problems, [])
                 self.assertEqual(len(found.unreadable), 1)
-            with self.assertRaises(ProjError) as caught:
+            with self.assertRaises(CosetError) as caught:
                 resolve(self.config, "closed")
             self.assertIn("no permission", str(caught.exception))
             self.assertNotIn("secret-folder", str(caught.exception))
@@ -104,8 +104,8 @@ class VisibleRootTests(Fixture):
         self.assertEqual(project.root, self.real)  # checks and JSON use where it resolves
         self.assertEqual(project.visible_root, self.link)
         self.assertEqual(_environment_rows(self.config, [project])[0][-1], str(self.link))
-        self.assertIn(f'setenv("PROJ_ROOT", "{self.link}")', render(project))
-        self.assertIn(f"_proj_activate atlas {self.link} ", activation_code(self.config, project))
+        self.assertIn(f'setenv("COSET_ROOT", "{self.link}")', render(project))
+        self.assertIn(f"_coset_activate atlas {self.link} ", activation_code(self.config, project))
         snapshot = environments_snapshot(self.config, [project])
         self.assertEqual(snapshot["environments"][0]["project_root"], str(self.real))
 
@@ -120,7 +120,7 @@ class VisibleRootTests(Fixture):
         data = load_document(self.path)
         set_dotted(data, "paths.prepend", ["${project.root}/escape"])
         write_document(self.path, data)
-        with self.assertRaisesRegex(ProjError, "escapes project root"):
+        with self.assertRaisesRegex(CosetError, "escapes project root"):
             load_project(self.path)
 
     def test_a_relative_or_dotdot_root_is_shown_resolved(self):
@@ -141,7 +141,7 @@ class OwnerLabelTests(Fixture):
         site = self.base / "site.toml"
         group = access.group_name(shared)
         site.write_text(f'schema = 1\nshared_registry = "{shared}"\ngroup = "{group}"\n')
-        with patch.dict(os.environ, {"PROJ_SITE_CONFIG": str(site)}):
+        with patch.dict(os.environ, {"COSET_SITE_CONFIG": str(site)}):
             config = load_config()
         create_document(shared / "team" / "project.toml", "team", work)
         team = load_project(shared / "team" / "project.toml")

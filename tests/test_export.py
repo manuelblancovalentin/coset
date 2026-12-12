@@ -2,20 +2,19 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import stat
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from proj import lmod
-from proj.config import Config, load_config
-from proj.discovery import scan
-from proj.errors import ConfigError
-from proj.editor import create_document, load_document, set_dotted, write_document
-from proj.export import SCHEMA, catalog_document, environments_snapshot, select_projects
-from proj.lmod import ModuleEntry
+from coset import lmod
+from coset.config import Config, load_config
+from coset.discovery import scan
+from coset.errors import ConfigError
+from coset.editor import create_document, load_document, set_dotted, write_document
+from coset.export import SCHEMA, catalog_document, environments_snapshot, select_projects
+from coset.lmod import ModuleEntry
 
 
 def entry(name, category="application", group="", versions=("1.0",), default=None):
@@ -33,14 +32,14 @@ class SnapshotTests(unittest.TestCase):
         self.patch = patch.dict(
             os.environ,
             {
-                "PROJ_HOME": str(self.home),
-                "PROJ_CACHE_HOME": str(base / "cache"),
-                "PROJ_CONFIG": str(base / "none.toml"),
-                "PROJ_SITE_CONFIG": str(base / "none.toml"),
+                "COSET_HOME": str(self.home),
+                "COSET_CACHE_HOME": str(base / "cache"),
+                "COSET_CONFIG": str(base / "none.toml"),
+                "COSET_SITE_CONFIG": str(base / "none.toml"),
             },
         )
         self.patch.start()
-        os.environ.pop("PROJ_PROJECT_ROOTS", None)
+        os.environ.pop("COSET_PROJECT_ROOTS", None)
         self.make("atlas", {
             "project": ["site-defaults/2", "pdk-demo/3.1"],
             "application": ["simtool", "suite-lab/5"],
@@ -68,7 +67,7 @@ class SnapshotTests(unittest.TestCase):
     def test_the_document_has_stable_keys(self):
         document = self.snapshot()
         self.assertEqual(document["schema"], SCHEMA)
-        self.assertEqual(set(document), {"schema", "proj_version", "generated", "skipped", "unreadable", "environments"})
+        self.assertEqual(set(document), {"schema", "coset_version", "generated", "skipped", "unreadable", "environments"})
         self.assertRegex(document["generated"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
         keys = {"name", "scope", "project_root", "bundles", "modules", "library_bundles", "updated"}
         for environment in document["environments"]:
@@ -88,7 +87,7 @@ class SnapshotTests(unittest.TestCase):
     def test_python_is_left_out_when_no_environment_is_linked(self):
         for environment in self.snapshot()["environments"]:
             self.assertNotIn("python", environment)
-        self.assertEqual(SCHEMA, 1)
+        self.assertEqual(SCHEMA, 2)
 
     def test_python_reports_what_the_metadata_says_and_nothing_more(self):
         real = Path(self.temp.name) / "mamba" / "envs" / "lab-env"  # does not exist: nothing is read
@@ -96,7 +95,7 @@ class SnapshotTests(unittest.TestCase):
         alias.symlink_to(real)
         self.link("atlas", str(alias))
         self.link("birch", "lab-name", manager="conda")
-        with patch("proj.python_envs.subprocess.run", side_effect=AssertionError("ran a manager")):
+        with patch("coset.python_envs.subprocess.run", side_effect=AssertionError("ran a manager")):
             found = {e["name"]: e for e in self.snapshot()["environments"]}
         self.assertEqual(
             found["atlas"]["python"],
@@ -107,7 +106,7 @@ class SnapshotTests(unittest.TestCase):
             list(found["atlas"]),
             ["name", "scope", "project_root", "bundles", "modules", "library_bundles", "python", "updated"],
         )
-        self.assertEqual(self.snapshot()["schema"], 1)
+        self.assertEqual(self.snapshot()["schema"], 2)
         json.dumps(found)
 
     def test_bundles_modules_and_library_names_are_kept_apart(self):
@@ -133,7 +132,7 @@ class SnapshotTests(unittest.TestCase):
     def test_library_prefixes_are_configurable(self):
         site = Path(self.temp.name) / "site.toml"
         site.write_text('schema = 1\nlibrary_prefixes = ["site-", "simtool"]\n')
-        with patch.dict(os.environ, {"PROJ_SITE_CONFIG": str(site)}):
+        with patch.dict(os.environ, {"COSET_SITE_CONFIG": str(site)}):
             config = load_config()
         found = scan(config)
         atlas = environments_snapshot(config, found.projects.values())["environments"][0]
@@ -146,7 +145,7 @@ class SnapshotTests(unittest.TestCase):
     def test_library_names_mark_a_module_by_its_exact_name(self):
         site = Path(self.temp.name) / "names.toml"
         site.write_text('schema = 1\nlibrary_names = ["simtool", "suite-lab"]\n')
-        with patch.dict(os.environ, {"PROJ_SITE_CONFIG": str(site)}):
+        with patch.dict(os.environ, {"COSET_SITE_CONFIG": str(site)}):
             config = load_config()
         self.assertTrue(config.is_library("simtool"))
         self.assertTrue(config.is_library("pdk-demo"))  # the default prefix still applies
@@ -156,7 +155,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(atlas["modules"], [{"name": "gcc", "version": "13.3.0"}])
         for bad in ('library_names = "x"', 'library_names = ["simtool/1.0"]', 'library_names = [""]'):
             site.write_text("schema = 1\n" + bad + "\n")
-            with patch.dict(os.environ, {"PROJ_SITE_CONFIG": str(site)}):
+            with patch.dict(os.environ, {"COSET_SITE_CONFIG": str(site)}):
                 with self.assertRaises(ConfigError):
                     load_config()
 
@@ -184,7 +183,7 @@ class NoHomeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             site = Path(directory) / "site.toml"
             site.write_text(f'schema = 1\nshared_registry = "{directory}/shared"\ngroup = "lab"\n')
-            environment = {"PROJ_SITE_CONFIG": str(site), "PROJ_CONFIG": str(Path(directory) / "none.toml")}
+            environment = {"COSET_SITE_CONFIG": str(site), "COSET_CONFIG": str(Path(directory) / "none.toml")}
             with patch.dict(os.environ, environment, clear=True), patch(
                 "pathlib.Path.home", side_effect=RuntimeError("Could not determine home directory.")
             ):
@@ -211,7 +210,7 @@ class CatalogTests(unittest.TestCase):
 
     def document(self, groups):
         config = Config(
-            proj_home=Path("/x"), registry=Path("/x"), project_roots=(), cache_home=Path("/x"),
+            coset_home=Path("/x"), registry=Path("/x"), project_roots=(), cache_home=Path("/x"),
             module_cache=Path("/x"),
         )
         return catalog_document(config, self.ENTRIES, groups, lambda name: self.CONTENTS.get(name))
@@ -243,11 +242,11 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(sets["site-defaults"]["contains"], [])
         self.assertFalse(self.document(set())["suites"][1]["allowed"])
         self.assertEqual(set(self.document(set())), {
-            "schema", "proj_version", "generated", "modules", "suites", "libraries_omitted"})
+            "schema", "coset_version", "generated", "modules", "suites", "libraries_omitted"})
 
     def test_a_library_named_exactly_is_withheld_like_a_prefixed_one(self):
         config = Config(
-            proj_home=Path("/x"), registry=Path("/x"), project_roots=(), cache_home=Path("/x"),
+            coset_home=Path("/x"), registry=Path("/x"), project_roots=(), cache_home=Path("/x"),
             module_cache=Path("/x"), library_names=("iplibs",),
         )
         entries = [*self.ENTRIES, entry("iplibs", "project", "any"), entry("iplibs-extra")]
@@ -262,7 +261,7 @@ class CatalogTests(unittest.TestCase):
     def test_unreadable_contents_are_null(self):
         document = catalog_document(
             Config(
-                proj_home=Path("/x"), registry=Path("/x"), project_roots=(), cache_home=Path("/x"),
+                coset_home=Path("/x"), registry=Path("/x"), project_roots=(), cache_home=Path("/x"),
                 module_cache=Path("/x"),
             ),
             self.ENTRIES, set(), lambda name: None,

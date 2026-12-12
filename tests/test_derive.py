@@ -8,10 +8,10 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from proj.cli import main
-from proj.config import load_config
-from proj.editor import create_document, load_document, set_dotted, write_document
-from proj.metadata import load_project
+from coset.cli import main
+from coset.config import load_config
+from coset.editor import create_document, load_document, set_dotted, write_document
+from coset.metadata import load_project
 
 
 class DeriveTests(unittest.TestCase):
@@ -24,14 +24,14 @@ class DeriveTests(unittest.TestCase):
         self.patch = patch.dict(
             os.environ,
             {
-                "PROJ_HOME": str(self.home),
-                "PROJ_CACHE_HOME": str(self.base / "cache"),
-                "PROJ_CONFIG": str(self.base / "none.toml"),
-                "PROJ_SITE_CONFIG": str(self.base / "none.toml"),
+                "COSET_HOME": str(self.home),
+                "COSET_CACHE_HOME": str(self.base / "cache"),
+                "COSET_CONFIG": str(self.base / "none.toml"),
+                "COSET_SITE_CONFIG": str(self.base / "none.toml"),
             },
         )
         self.patch.start()
-        os.environ.pop("PROJ_PROJECT_ROOTS", None)
+        os.environ.pop("COSET_PROJECT_ROOTS", None)
         self.config = load_config()
         self.original = self.home / "envs" / "atlas" / "project.toml"
         create_document(self.original, "atlas", self.root)
@@ -48,7 +48,7 @@ class DeriveTests(unittest.TestCase):
         self.patch.stop()
         self.temp.cleanup()
 
-    def run_proj(self, *argv):
+    def run_coset(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = main(list(argv))
@@ -56,7 +56,7 @@ class DeriveTests(unittest.TestCase):
         return code, out.getvalue()
 
     def copy(self, *extra):
-        return self.run_proj("create", "atlas-topic", "--from", "atlas", *extra)
+        return self.run_coset("create", "atlas-topic", "--from", "atlas", *extra)
 
     def test_copy_has_the_same_definition_under_a_new_name(self):
         self.assertEqual(self.copy()[0], 0)
@@ -78,10 +78,10 @@ class DeriveTests(unittest.TestCase):
 
     def test_info_says_when_the_original_changed_or_disappeared(self):
         self.copy()
-        info = lambda: self.run_proj("info", "--env", "atlas-topic")[1]
+        info = lambda: self.run_coset("info", "--env", "atlas-topic")[1]
         self.assertIn("atlas on", info())
         self.assertNotIn("has changed", info())
-        self.run_proj("config", "--env", "atlas", "environment.ATLAS_MODE=other")
+        self.run_coset("config", "--env", "atlas", "environment.ATLAS_MODE=other")
         self.assertIn("the original has changed since", info())
         self.original.unlink()
         self.assertIn("no longer readable", info())
@@ -91,7 +91,7 @@ class DeriveTests(unittest.TestCase):
         data = load_document(self.original)
         data["python"]["stamp"] = {"sha256": "b" * 64, "date": "2026-10-20", "by": "lead"}
         write_document(self.original, data)
-        self.assertNotIn("has changed", self.run_proj("info", "--env", "atlas-topic")[1])
+        self.assertNotIn("has changed", self.run_coset("info", "--env", "atlas-topic")[1])
 
     def test_root_and_use_can_be_given_and_the_name_must_be_free(self):
         elsewhere = self.base / "elsewhere"
@@ -103,17 +103,17 @@ class DeriveTests(unittest.TestCase):
         self.assertIn("already exists", self.stderr)
 
     def test_unknown_source_creates_nothing(self):
-        self.assertNotEqual(self.run_proj("create", "x", "--from", "nope")[0], 0)
+        self.assertNotEqual(self.run_coset("create", "x", "--from", "nope")[0], 0)
         self.assertIn("unknown project", self.stderr)
         self.assertFalse((self.home / "envs" / "x").exists())
 
     def test_python_environment_must_exist(self):
-        with patch("proj.python_envs.environments", return_value={"atlas-topic": Path("/p")}):
+        with patch("coset.python_envs.environments", return_value={"atlas-topic": Path("/p")}):
             self.copy("--python", "atlas-topic")
         copy = load_project(self.home / "envs" / "atlas-topic" / "project.toml")
         self.assertEqual(copy.python_environment, "atlas-topic")
-        with patch("proj.python_envs.environments", return_value={}):
-            code = self.run_proj("create", "other", "--from", "atlas", "--python", "ghost")[0]
+        with patch("coset.python_envs.environments", return_value={}):
+            code = self.run_coset("create", "other", "--from", "atlas", "--python", "ghost")[0]
             self.assertNotEqual(code, 0)
             self.assertIn("unknown micromamba environment", self.stderr)
         self.assertFalse((self.home / "envs" / "other").exists())

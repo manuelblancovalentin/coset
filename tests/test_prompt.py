@@ -6,10 +6,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from proj.config import load_config
-from proj.errors import ConfigError
-from proj.prompt import DEFAULT_TOKENS
-from proj.shell import activation_code
+from coset.config import load_config
+from coset.errors import ConfigError
+from coset.prompt import DEFAULT_TOKENS
+from coset.shell import activation_code
 
 SNAKE, WOLF, FOX = "\U0001F40D", "\U0001F43A", "\U0001F98A"
 
@@ -21,8 +21,8 @@ class PromptTableTests(unittest.TestCase):
             (base / "site.toml").write_text("schema = 1\n" + site)
             (base / "user.toml").write_text("schema = 1\n" + user)
             environment = {
-                "PROJ_SITE_CONFIG": str(base / "site.toml"),
-                "PROJ_CONFIG": str(base / "user.toml"),
+                "COSET_SITE_CONFIG": str(base / "site.toml"),
+                "COSET_CONFIG": str(base / "user.toml"),
             }
             with patch.dict(os.environ, environment):
                 return load_config().prompt
@@ -98,17 +98,17 @@ class PromptTableTests(unittest.TestCase):
                 self.load(user=text)
 
     def test_activation_hands_the_table_and_the_switch_to_the_shell(self):
-        from proj.metadata import load_project
-        from proj.editor import create_document
+        from coset.metadata import load_project
+        from coset.editor import create_document
 
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory).resolve()
             (base / "root").mkdir()
             environment = {
-                "PROJ_HOME": str(base / "home"),
-                "PROJ_CACHE_HOME": str(base / "cache"),
-                "PROJ_SITE_CONFIG": str(base / "none.toml"),
-                "PROJ_CONFIG": str(base / "none.toml"),
+                "COSET_HOME": str(base / "home"),
+                "COSET_CACHE_HOME": str(base / "cache"),
+                "COSET_SITE_CONFIG": str(base / "none.toml"),
+                "COSET_CONFIG": str(base / "none.toml"),
             }
             with patch.dict(os.environ, environment):
                 config = load_config()

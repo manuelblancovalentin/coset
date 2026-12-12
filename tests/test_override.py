@@ -10,15 +10,15 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from proj import userconfig
-from proj.cli import main
-from proj.config import load_config
-from proj.discovery import resolve, scan
-from proj.editor import create_document, load_document, set_dotted, write_document
-from proj.errors import ProjError
-from proj.menu_state import MenuState
-from proj.modulefile import render
-from proj.shell import activation_code
+from coset import userconfig
+from coset.cli import main
+from coset.config import load_config
+from coset.discovery import resolve, scan
+from coset.editor import create_document, load_document, set_dotted, write_document
+from coset.errors import CosetError
+from coset.menu_state import MenuState
+from coset.modulefile import render
+from coset.shell import activation_code
 
 
 class OverrideTests(unittest.TestCase):
@@ -35,16 +35,16 @@ class OverrideTests(unittest.TestCase):
         self.patch = patch.dict(
             os.environ,
             {
-                "PROJ_HOME": str(self.home),
-                "PROJ_SHARED_REGISTRY": str(self.shared),
-                "PROJ_GROUP": "anything",
-                "PROJ_CACHE_HOME": str(self.base / "cache"),
-                "PROJ_CONFIG": str(self.base / "none.toml"),
-                "PROJ_SITE_CONFIG": str(self.base / "none.toml"),
+                "COSET_HOME": str(self.home),
+                "COSET_SHARED_REGISTRY": str(self.shared),
+                "COSET_GROUP": "anything",
+                "COSET_CACHE_HOME": str(self.base / "cache"),
+                "COSET_CONFIG": str(self.base / "none.toml"),
+                "COSET_SITE_CONFIG": str(self.base / "none.toml"),
             },
         )
         self.patch.start()
-        for name in ("PROJ_PROJECT_ROOTS", "PROJ_ACTIVE"):
+        for name in ("COSET_PROJECT_ROOTS", "COSET_ACTIVE"):
             os.environ.pop(name, None)
         self.config = load_config()
         self.document = self.shared / "trunorth" / "project.toml"
@@ -63,14 +63,14 @@ class OverrideTests(unittest.TestCase):
     def prefix(self, name: str) -> str:
         return str(self.base / "envs" / name)
 
-    def proj(self, *args: str) -> tuple[int, str, str]:
+    def coset(self, *args: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = main(list(args))
         return code, out.getvalue(), err.getvalue()
 
     def mine(self, *extra: str) -> tuple[int, str, str]:
-        return self.proj("set-python-env", "--env", "trunorth", "--mine", *extra)
+        return self.coset("set-python-env", "--env", "trunorth", "--mine", *extra)
 
     # --- writing and removing -------------------------------------------
 
@@ -107,7 +107,7 @@ class OverrideTests(unittest.TestCase):
     def test_the_arguments_are_checked(self):
         self.assertEqual(self.mine()[0], 2)  # no environment
         self.assertEqual(self.mine("--unset", self.prefix("mine"))[0], 2)
-        code, _, err = self.proj("set-python-env", "--env", "trunorth", "--unset")
+        code, _, err = self.coset("set-python-env", "--env", "trunorth", "--unset")
         self.assertEqual(code, 2)
         self.assertIn("--mine", err)
         code, _, err = self.mine(str(self.base / "no-such-prefix"))
@@ -116,14 +116,14 @@ class OverrideTests(unittest.TestCase):
 
     def test_a_private_environment_is_edited_not_overridden(self):
         create_document(self.config.registry / "own" / "project.toml", "own", self.work)
-        code, _, err = self.proj("set-python-env", "--env", "own", "--mine", self.prefix("mine"))
+        code, _, err = self.coset("set-python-env", "--env", "own", "--mine", self.prefix("mine"))
         self.assertEqual(code, 2)
         self.assertIn("your own environment", err)
         self.assertFalse(userconfig.directory(self.config).exists())
 
     def test_the_reactivate_hint_is_for_the_active_environment(self):
         self.assertNotIn("Reactivate", self.mine(self.prefix("mine"))[1])
-        with patch.dict(os.environ, {"PROJ_ACTIVE": "trunorth"}):
+        with patch.dict(os.environ, {"COSET_ACTIVE": "trunorth"}):
             self.assertIn("Reactivate the project", self.mine("--unset")[1])
 
     # --- what it changes -------------------------------------------------
@@ -145,14 +145,14 @@ class OverrideTests(unittest.TestCase):
         code = activation_code(self.config, project)
         self.assertIn(self.prefix("mine"), code)
         self.assertNotIn(self.prefix("lab"), code)
-        self.assertIn(f'setenv("PROJ_MAMBA_ENV", "{self.prefix("mine")}")', render(project))
+        self.assertIn(f'setenv("COSET_MAMBA_ENV", "{self.prefix("mine")}")', render(project))
 
     def test_another_person_does_not_see_it(self):
         self.mine(self.prefix("mine"))
         other_home = self.base / "other-home"
         with patch.dict(
             os.environ,
-            {"PROJ_HOME": str(other_home), "PROJ_CONFIG": str(self.base / "other-config" / "config.toml")},
+            {"COSET_HOME": str(other_home), "COSET_CONFIG": str(self.base / "other-config" / "config.toml")},
         ):
             other = load_config()
             self.assertEqual(
@@ -173,7 +173,7 @@ class OverrideTests(unittest.TestCase):
         )
         found = resolve(self.config, "trunorth")
         self.assertEqual((found.python_manager, found.python_environment), ("conda", self.prefix("mine")))
-        self.proj("config", "--env", "trunorth", "--mine", "behavior.change_directory=false")
+        self.coset("config", "--env", "trunorth", "--mine", "behavior.change_directory=false")
         self.assertFalse(old.exists())
         self.assertEqual(
             userconfig.python_override(self.config, "trunorth"), ("conda", self.prefix("mine"))
@@ -183,7 +183,7 @@ class OverrideTests(unittest.TestCase):
 
     def test_the_shared_environment_can_still_be_relinked_by_its_owner(self):
         self.mine("--manager", "conda", self.prefix("mine"))
-        code, _, _ = self.proj("set-python-env", "--env", "trunorth", self.prefix("other"))
+        code, _, _ = self.coset("set-python-env", "--env", "trunorth", self.prefix("other"))
         self.assertEqual(code, 0)
         data = load_document(self.document)
         # The document's own manager is the base, not the person's override.
@@ -195,16 +195,16 @@ class OverrideTests(unittest.TestCase):
 
     def test_info_and_status_say_so(self):
         self.mine(self.prefix("mine"))
-        _, info, _ = self.proj("info", "--env", "trunorth")
+        _, info, _ = self.coset("info", "--env", "trunorth")
         self.assertIn("Python override", info)
         self.assertIn("the shared environment links " + self.prefix("lab"), info)
-        _, status, _ = self.proj("status", "--env", "trunorth")
+        _, status, _ = self.coset("status", "--env", "trunorth")
         self.assertIn("your override", status)
 
     def test_status_json_has_the_source_and_no_paths(self):
         for expected, prepare in (("shared", lambda: None), ("override", lambda: self.mine(self.prefix("mine")))):
             prepare()
-            code, out, _ = self.proj("status", "--env", "trunorth", "--json")
+            code, out, _ = self.coset("status", "--env", "trunorth", "--json")
             python = json.loads(out)["python"]
             self.assertEqual(python["environment_source"], expected)
             self.assertNotIn(str(self.base), out)
@@ -215,13 +215,13 @@ class OverrideTests(unittest.TestCase):
         states = []
 
         def state() -> str:
-            _, out, _ = self.proj("status", "--env", "trunorth", "--json")
+            _, out, _ = self.coset("status", "--env", "trunorth", "--json")
             return json.loads(out)["python"]["dependencies"]["state"]
 
         states.append(state())                                   # no file yet
         spec.write_text("name: lab\n")
         states.append(state())                                   # never stamped
-        self.proj("python-env", "stamp", "--env", "trunorth")
+        self.coset("python-env", "stamp", "--env", "trunorth")
         states.append(state())                                   # up to date
         spec.write_text("name: lab\ndependencies: [numpy]\n")
         states.append(state())                                   # file changed
@@ -232,11 +232,11 @@ class OverrideTests(unittest.TestCase):
 
     def test_list_json_describes_the_document_not_a_person(self):
         self.mine(self.prefix("mine"))
-        code, out, _ = self.proj("list", "--json")
+        code, out, _ = self.coset("list", "--json")
         self.assertEqual(code, 0)
         listed = {item["name"]: item for item in json.loads(out)["environments"]}
         self.assertEqual(listed["trunorth"]["python"]["environment"], "lab")
-        _, text, _ = self.proj("list")
+        _, text, _ = self.coset("list")
         self.assertIn("trunorth", text)
 
     def test_the_menu_names_the_override_without_changing_the_shared_link(self):
@@ -262,7 +262,7 @@ class OverrideTests(unittest.TestCase):
             ("not toml [", "cannot read"),
         ):
             target.write_text(content)
-            with self.assertRaises(ProjError, msg=content) as caught:
+            with self.assertRaises(CosetError, msg=content) as caught:
                 resolve(self.config, "trunorth")
             self.assertIn(message, str(caught.exception))
             self.assertIn("your settings", str(caught.exception))
@@ -274,7 +274,7 @@ class OverrideTests(unittest.TestCase):
         self.mine(self.prefix("mine"))
         target = userconfig.path(self.config, "trunorth")
         target.chmod(0o666)
-        with self.assertRaises(ProjError) as caught:
+        with self.assertRaises(CosetError) as caught:
             resolve(self.config, "trunorth")
         self.assertIn("world-writable", str(caught.exception))
 
