@@ -1,0 +1,92 @@
+[build-system]
+requires = ["hatchling>=1.18"]
+build-backend = "hatchling.build"
+
+[project]
+name = "coset"
+dynamic = ["version"]
+description = "Declarative working contexts for scientific computing: bring a project's tools, directories and settings into your shell with Lmod and a conda-family Python environment, and restore the shell when you leave."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Manuel Blanco Valentin" }]
+keywords = ["environment", "lmod", "modules", "micromamba", "conda", "shell", "zsh", "bash",
+            "hpc", "research", "reproducibility", "project"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: System Administrators",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering",
+    "Topic :: System :: Systems Administration",
+    "Topic :: Utilities",
+]
+# Standard library only. tomli reads TOML before Python 3.11 has tomllib.
+dependencies = [
+    "tomli>=1.1; python_version < '3.11'",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+dev = ["pytest>=7", "ruff>=0.5", "pyyaml"]  # pyyaml: tests read the workflows
+
+[project.urls]
+Homepage = "https://github.com/manuelblancovalentin/coset"
+Documentation = "https://github.com/manuelblancovalentin/coset#readme"
+Changelog = "https://github.com/manuelblancovalentin/coset/blob/main/CHANGELOG.md"
+Issues = "https://github.com/manuelblancovalentin/coset/issues"
+Source = "https://github.com/manuelblancovalentin/coset"
+
+[project.scripts]
+# A top-level module, so a different `coset` on PYTHONPATH cannot replace it: it re-runs the
+# interpreter isolated (-I) before importing coset (see _coset_entry.py).
+coset = "_coset_entry:main"
+
+[tool.hatch.version]
+path = "coset/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+# tests, docs, the man page, skills and tools/ ship; caches, agent settings, build output, the
+# private menu environment and the README's images (served from GitHub) do not
+exclude = ["/.claude", "/.pytest_cache", "/.ruff_cache", "/dist", "/build", "/libexec",
+           "/docs/static", "**/__pycache__", "*.pyc"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["coset"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"_coset_entry.py" = "_coset_entry.py"
+# What the shell integration reads at run time, inside the package (coset/_data), found by
+# coset.config.DATA_ROOT. The repository keeps them at its top level, where the checkout and
+# install.sh use them.
+"shell" = "coset/_data/shell"
+"templates" = "coset/_data/templates"
+
+[tool.hatch.build.targets.wheel.shared-data]
+# files other programs look for by path, found under the environment's share/
+"share/man/man1/coset.1" = "share/man/man1/coset.1"
+"share/tldr/pages/common/coset.md" = "share/coset/tldr/coset.md"
+"shell/completions/_coset" = "share/zsh/site-functions/_coset"
+"shell/completions/coset.bash" = "share/bash-completion/completions/coset"
+"skills" = "share/coset/skills"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+ignore = ["E501", "E731", "B008", "B905"]
