@@ -17,6 +17,14 @@ authors:
 license: MIT
 version: 0.11.0a1
 date-released: "2026-12-12"
+doi: 10.5281/zenodo.25111744
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25111744
+    description: All versions (concept DOI)
+  - type: doi
+    value: 10.5281/zenodo.25111745
+    description: COSET 0.11.0a1
 repository-code: "https://github.com/manuelblancovalentin/coset"
 url: "https://github.com/manuelblancovalentin/coset"
 keywords:

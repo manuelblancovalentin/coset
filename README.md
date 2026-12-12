@@ -11,6 +11,7 @@
     <a href="https://github.com/manuelblancovalentin/coset/actions/workflows/ci.yml"><img src="https://github.com/manuelblancovalentin/coset/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
     <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+"/>
     <a href="https://github.com/manuelblancovalentin/coset/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT"/></a>
+    <a href="https://doi.org/10.5281/zenodo.25111744"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25111744.svg" alt="DOI"/></a>
   </p>
 
   <p><sub>Status: alpha (0.11.0a1). COSET is the tool formerly called <code>proj</code>.</sub></p>
@@ -90,10 +91,14 @@ If you found this work useful, please consider citing it:
   author = {Blanco Valentin, Manuel},
   title = {{COSET}: Declarative Management of Computational Contexts for Scientific Computing},
   year = {2026},
-  publisher = {GitHub},
+  publisher = {Zenodo},
+  doi = {10.5281/zenodo.25111744},
   url = {https://github.com/manuelblancovalentin/coset}
 }
 ```
+
+The DOI above stands for all versions; each release has its own, listed in
+[docs/citation.md](docs/citation.md). Cite the version you used.
 
 
 ## Table of contents
